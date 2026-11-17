@@ -109,9 +109,19 @@ CREATE TABLE IF NOT EXISTS public.umkm_products (
     quantity NUMERIC NOT NULL DEFAULT 1,
     unit TEXT NOT NULL, -- 'gram', 'kemasan', 'pcs', 'ml'
     is_primary BOOLEAN NOT NULL DEFAULT false,
+    stock_quantity INTEGER DEFAULT 0,
+    stock_status TEXT DEFAULT 'ready',
+    wholesale_price NUMERIC,
+    wholesale_min_qty INTEGER DEFAULT 1,
+    wholesale_unit TEXT DEFAULT 'pack',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_products_umkm ON public.umkm_products (umkm_id);
+ALTER TABLE public.umkm_products ADD COLUMN IF NOT EXISTS stock_quantity INTEGER DEFAULT 0;
+ALTER TABLE public.umkm_products ADD COLUMN IF NOT EXISTS stock_status TEXT DEFAULT 'ready';
+ALTER TABLE public.umkm_products ADD COLUMN IF NOT EXISTS wholesale_price NUMERIC;
+ALTER TABLE public.umkm_products ADD COLUMN IF NOT EXISTS wholesale_min_qty INTEGER DEFAULT 1;
+ALTER TABLE public.umkm_products ADD COLUMN IF NOT EXISTS wholesale_unit TEXT DEFAULT 'pack';
 
 -- 4.2 Investment Specs Table (Readiness, Capital, Strategy)
 CREATE TABLE IF NOT EXISTS public.umkm_investments (
@@ -921,6 +931,38 @@ BEGIN
     ON CONFLICT (slug) DO UPDATE SET
         umkm_id = excluded.umkm_id,
         is_primary = true;
+
+    -- Upsert primary product in umkm_products if provided
+    IF p_data ? 'product' AND coalesce(trim(p_data->>'product'), '') <> '' THEN
+        INSERT INTO public.umkm_products (
+            umkm_id,
+            name,
+            description,
+            price,
+            quantity,
+            unit,
+            is_primary,
+            stock_quantity,
+            stock_status,
+            wholesale_price,
+            wholesale_min_qty,
+            wholesale_unit
+        ) VALUES (
+            trim(p_id),
+            trim(p_data->>'product'),
+            p_data->>'description',
+            coalesce(nullif(regexp_replace(coalesce(p_data->>'price', '0'), '[^\d.]', '', 'g'), '')::numeric, 0),
+            1,
+            'pack',
+            true,
+            coalesce((p_data->'stockInfo'->>'quantity')::int, 0),
+            coalesce(p_data->'stockInfo'->>'status', 'ready'),
+            coalesce((p_data->'wholesaleInfo'->>'pricePerUnit')::numeric, null),
+            coalesce((p_data->'wholesaleInfo'->>'minOrder')::int, 1),
+            coalesce(p_data->'wholesaleInfo'->>'minOrderUnit', 'pack')
+        )
+        ON CONFLICT DO NOTHING;
+    END IF;
 
     -- Count active UMKMs
     SELECT count(*) INTO v_total_active

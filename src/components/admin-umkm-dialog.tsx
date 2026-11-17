@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import type { Category, Opportunity, Umkm, BusinessFact, InvestmentScore } from "@/lib/umkm-data";
+import type { Category, Opportunity, Umkm, BusinessFact, InvestmentScore, ProductStockInfo, ProductWholesaleInfo } from "@/lib/umkm-data";
 import { scoreTotal } from "@/lib/umkm-data";
 import {
   calculateUmkmScore,
@@ -43,6 +43,8 @@ import {
   Phone,
   MessageCircle,
   MapPin,
+  ShoppingBag,
+  PackageCheck,
 } from "lucide-react";
 
 /**
@@ -140,6 +142,22 @@ export function AdminUmkmEditor({
   const [mapsUrl, setMapsUrl] = React.useState("");
   const [activeStatus, setActiveStatus] = React.useState("Aktif");
   const [readiness, setReadiness] = React.useState("Siap berkembang");
+
+  // Stok & Kapasitas Produk (Tab 1)
+  const [stockStatus, setStockStatus] = React.useState<"ready" | "preorder" | "limited" | "out_of_stock">("ready");
+  const [stockQuantity, setStockQuantity] = React.useState("");
+  const [stockUnit, setStockUnit] = React.useState("pack");
+  const [weeklyCapacity, setWeeklyCapacity] = React.useState("");
+  const [leadTime, setLeadTime] = React.useState("");
+  const [stockNote, setStockNote] = React.useState("");
+
+  // Ketentuan Pembelian Grosir / Reseller (Tab 1)
+  const [wholesaleAvailable, setWholesaleAvailable] = React.useState(true);
+  const [wholesaleMinOrder, setWholesaleMinOrder] = React.useState("10");
+  const [wholesaleMinOrderUnit, setWholesaleMinOrderUnit] = React.useState("pack");
+  const [wholesalePrice, setWholesalePrice] = React.useState("");
+  const [wholesalePackaging, setWholesalePackaging] = React.useState("");
+  const [wholesaleNotes, setWholesaleNotes] = React.useState("");
 
   // Tab 2: Operasional & Bahan Baku
   const [rawMaterialNote, setRawMaterialNote] = React.useState("");
@@ -252,6 +270,39 @@ export function AdminUmkmEditor({
         setManualScore(umkm.score);
       }
       setIsManualScoreOverride(false);
+
+      // Stok & Grosir
+      if (umkm.stockInfo) {
+        setStockStatus(umkm.stockInfo.status || "ready");
+        setStockQuantity(typeof umkm.stockInfo.quantity === "number" ? String(umkm.stockInfo.quantity) : "");
+        setStockUnit(umkm.stockInfo.unit || "pack");
+        setWeeklyCapacity(umkm.stockInfo.weeklyCapacity || "");
+        setLeadTime(umkm.stockInfo.leadTime || "");
+        setStockNote(umkm.stockInfo.note || "");
+      } else {
+        setStockStatus("ready");
+        setStockQuantity("");
+        setStockUnit("pack");
+        setWeeklyCapacity("");
+        setLeadTime("");
+        setStockNote("");
+      }
+
+      if (umkm.wholesaleInfo) {
+        setWholesaleAvailable(umkm.wholesaleInfo.isAvailable);
+        setWholesaleMinOrder(String(umkm.wholesaleInfo.minOrder || 10));
+        setWholesaleMinOrderUnit(umkm.wholesaleInfo.minOrderUnit || "pack");
+        setWholesalePrice(umkm.wholesaleInfo.pricePerUnit ? String(umkm.wholesaleInfo.pricePerUnit) : "");
+        setWholesalePackaging(umkm.wholesaleInfo.packagingOptions?.join("\n") || "");
+        setWholesaleNotes(umkm.wholesaleInfo.notes || "");
+      } else {
+        setWholesaleAvailable(true);
+        setWholesaleMinOrder("10");
+        setWholesaleMinOrderUnit("pack");
+        setWholesalePrice("");
+        setWholesalePackaging("");
+        setWholesaleNotes("");
+      }
     } else {
       // Reset for new UMKM
       setName("");
@@ -310,6 +361,19 @@ export function AdminUmkmEditor({
       const initialCriteria = inferCriteriaFromUmkm(null);
       setCriteria(initialCriteria);
       setIsManualScoreOverride(false);
+
+      setStockStatus("ready");
+      setStockQuantity("");
+      setStockUnit("pack");
+      setWeeklyCapacity("");
+      setLeadTime("");
+      setStockNote("");
+      setWholesaleAvailable(true);
+      setWholesaleMinOrder("10");
+      setWholesaleMinOrderUnit("pack");
+      setWholesalePrice("");
+      setWholesalePackaging("");
+      setWholesaleNotes("");
     }
     setActiveTab("profil");
   }, [umkm, isOpen]);
@@ -541,6 +605,39 @@ export function AdminUmkmEditor({
       },
     ];
 
+    const stockQtyNum = stockQuantity.trim() ? parseInt(stockQuantity.trim(), 10) : undefined;
+    const wsPriceNum = wholesalePrice.trim() ? parseInt(wholesalePrice.replace(/\D/g, ""), 10) : undefined;
+    const wsMinOrderNum = wholesaleMinOrder.trim() ? parseInt(wholesaleMinOrder.trim(), 10) : 10;
+
+    const stockInfo: ProductStockInfo = {
+      status: stockStatus,
+      statusLabel:
+        stockStatus === "ready"
+          ? "Tersedia (Ready Stock)"
+          : stockStatus === "preorder"
+          ? "Pre-Order"
+          : stockStatus === "limited"
+          ? "Stok Terbatas"
+          : "Stok Habis",
+      quantity: isNaN(stockQtyNum as number) ? undefined : stockQtyNum,
+      unit: stockUnit.trim() || "pack",
+      weeklyCapacity: weeklyCapacity.trim() || undefined,
+      leadTime: leadTime.trim() || undefined,
+      note: stockNote.trim() || undefined,
+    };
+
+    const wholesaleInfo: ProductWholesaleInfo = {
+      isAvailable: wholesaleAvailable,
+      minOrder: isNaN(wsMinOrderNum) ? 10 : wsMinOrderNum,
+      minOrderUnit: wholesaleMinOrderUnit.trim() || "pack",
+      pricePerUnit: wsPriceNum || 0,
+      priceDisplay: wsPriceNum ? `Rp${wsPriceNum.toLocaleString("id-ID")} / ${wholesaleMinOrderUnit.trim() || "pack"}` : undefined,
+      packagingOptions: wholesalePackaging.trim()
+        ? wholesalePackaging.split("\n").map((s) => s.trim()).filter(Boolean)
+        : undefined,
+      notes: wholesaleNotes.trim() || undefined,
+    };
+
     const payload: Partial<Umkm> = {
       ...(umkm || {}),
       id: umkm?.id || `UMKM-${Date.now().toString().slice(-3)}`,
@@ -577,6 +674,8 @@ export function AdminUmkmEditor({
       prioritySummary: livePrioritySummary,
       whatsapp: whatsappPhone.trim() ? buildWhatsAppLink(whatsappPhone, product || name) : "",
       mapsUrl: mapsUrl.trim(),
+      stockInfo,
+      wholesaleInfo,
       // photos/videos are deliberately undefined when emptied, so the saved record drops them
     } as Partial<Umkm>;
 
@@ -629,36 +728,20 @@ export function AdminUmkmEditor({
               <span className="rounded-full border border-border bg-background px-3 py-1 text-xs font-semibold text-muted-foreground">
                 Kesiapan: {readiness}
               </span>
+              <span className="rounded-full border border-primary/30 bg-primary/5 px-3 py-1 text-xs font-bold text-primary">
+                Skor: {liveTotal}/100 ({liveVerdict})
+              </span>
             </div>
           </div>
 
-          {/* Live Score pill in page header */}
-          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-            <div className="flex items-center gap-3 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-2.5 shadow-sm">
-              <Sparkles className="size-5 text-primary shrink-0" />
-              <div className="text-right">
-                <span className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-                  Skor Otomatis
-                </span>
-                <div className="flex items-baseline gap-1">
-                  <strong className="font-display text-xl font-extrabold text-primary">{liveTotal}</strong>
-                  <span className="text-xs font-semibold text-muted-foreground">/ 100</span>
-                  <span className="ml-1 rounded-lg bg-primary/10 px-2 py-0.5 text-[11px] font-extrabold text-primary">
-                    {liveVerdict}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={handleBack} disabled={isSaving} className="h-9 font-semibold">
-                Batal
-              </Button>
-              <Button type="submit" form="umkm-form" variant="clay" size="sm" disabled={isSaving} className="h-9 gap-2 font-bold">
-                <Save className="size-4" />
-                {isSaving ? "Menyimpan..." : isEditing ? "Simpan Perubahan" : "Terbitkan UMKM"}
-              </Button>
-            </div>
+          <div className="flex items-center gap-2 sm:justify-end">
+            <Button type="button" variant="outline" size="sm" onClick={handleBack} disabled={isSaving} className="h-9 font-semibold">
+              Batal
+            </Button>
+            <Button type="submit" form="umkm-form" variant="clay" size="sm" disabled={isSaving} className="h-9 gap-2 font-bold">
+              <Save className="size-4" />
+              {isSaving ? "Menyimpan..." : isEditing ? "Simpan Perubahan" : "Terbitkan UMKM"}
+            </Button>
           </div>
         </div>
       </div>
@@ -812,6 +895,178 @@ export function AdminUmkmEditor({
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Ceritakan latar belakang, sejarah bahan baku lokal pegunungan Klepu, dan proses pembuatannya..."
                 />
+              </div>
+
+              {/* Informasi Stok & Kapasitas Produk */}
+              <div className="rounded-2xl border border-border/80 bg-muted/20 p-5 space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="grid size-8 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <Boxes className="size-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-bold text-foreground">Informasi Stok & Kapasitas Produk</h3>
+                    <p className="text-[11px] text-muted-foreground">
+                      Status stok siap kirim dan estimasi kapasitas berkala untuk pembeli eceran maupun rombongan.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="u-stock-status" className="text-xs font-bold">Status Ketersediaan</Label>
+                    <select
+                      id="u-stock-status"
+                      value={stockStatus}
+                      onChange={(e) => setStockStatus(e.target.value as any)}
+                      className="h-10 w-full rounded-xl border border-input bg-background px-3 py-2 text-xs font-medium"
+                    >
+                      <option value="ready">Tersedia (Ready Stock)</option>
+                      <option value="preorder">Pre-Order (Pesan Terlebih Dahulu)</option>
+                      <option value="limited">Stok Terbatas</option>
+                      <option value="out_of_stock">Stok Habis</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="u-stock-qty" className="text-xs font-bold">Jumlah Stok Siap Kirim</Label>
+                    <Input
+                      id="u-stock-qty"
+                      type="number"
+                      min={0}
+                      value={stockQuantity}
+                      onChange={(e) => setStockQuantity(e.target.value)}
+                      placeholder="Contoh: 80"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="u-stock-unit" className="text-xs font-bold">Satuan Kemasan</Label>
+                    <Input
+                      id="u-stock-unit"
+                      value={stockUnit}
+                      onChange={(e) => setStockUnit(e.target.value)}
+                      placeholder="Contoh: pack (200g) / botol / pcs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5 sm:col-span-1">
+                    <Label htmlFor="u-stock-cap" className="text-xs font-bold">Kapasitas Produksi</Label>
+                    <Input
+                      id="u-stock-cap"
+                      value={weeklyCapacity}
+                      onChange={(e) => setWeeklyCapacity(e.target.value)}
+                      placeholder="Contoh: 25–30 kg per minggu"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="u-stock-lead" className="text-xs font-bold">Waktu Pengadaan / Lead Time</Label>
+                    <Input
+                      id="u-stock-lead"
+                      value={leadTime}
+                      onChange={(e) => setLeadTime(e.target.value)}
+                      placeholder="Contoh: 1–3 hari kerja untuk pesanan partai besar"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="u-stock-note" className="text-xs font-bold">Catatan Kondisi Stok & Kemasan</Label>
+                  <Input
+                    id="u-stock-note"
+                    value={stockNote}
+                    onChange={(e) => setStockNote(e.target.value)}
+                    placeholder="Contoh: Kopi sangrai wajan tanah liat (kreweng), diproses manual dan dikemas segar."
+                  />
+                </div>
+              </div>
+
+              {/* Ketentuan Pembelian Grosir (B2B / Reseller) */}
+              <div className="rounded-2xl border border-primary/20 bg-primary/[0.02] p-5 space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="grid size-8 place-items-center rounded-xl bg-primary text-primary-foreground">
+                      <Store className="size-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-bold text-foreground">Jalur Pembelian Grosir (B2B / Reseller)</h3>
+                      <p className="text-[11px] text-muted-foreground">
+                        Atur harga grosir dan ketentuan pemesanan pasokan untuk toko oleh-oleh, kedai, dan distributor.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-muted-foreground">Buka Grosir</span>
+                    <Switch
+                      checked={wholesaleAvailable}
+                      onCheckedChange={setWholesaleAvailable}
+                    />
+                  </div>
+                </div>
+
+                {wholesaleAvailable && (
+                  <div className="space-y-4 pt-1">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="u-ws-price" className="text-xs font-bold">Harga Grosir Satuan (Rp) *</Label>
+                        <Input
+                          id="u-ws-price"
+                          value={wholesalePrice}
+                          onChange={(e) => setWholesalePrice(e.target.value)}
+                          placeholder="Contoh: 14000"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="u-ws-min" className="text-xs font-bold">Minimal Pembelian (MOQ) *</Label>
+                        <Input
+                          id="u-ws-min"
+                          type="number"
+                          min={1}
+                          value={wholesaleMinOrder}
+                          onChange={(e) => setWholesaleMinOrder(e.target.value)}
+                          placeholder="Contoh: 10"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="u-ws-unit" className="text-xs font-bold">Satuan Grosir</Label>
+                        <Input
+                          id="u-ws-unit"
+                          value={wholesaleMinOrderUnit}
+                          onChange={(e) => setWholesaleMinOrderUnit(e.target.value)}
+                          placeholder="Contoh: pack (200g) / dus"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="u-ws-pack" className="text-xs font-bold">Pilihan Kemasan Grosir (1 per baris)</Label>
+                        <Textarea
+                          id="u-ws-pack"
+                          rows={2}
+                          value={wholesalePackaging}
+                          onChange={(e) => setWholesalePackaging(e.target.value)}
+                          placeholder="Kemasan Resmi Kopi Kreweng 200g (Siap Display)&#10;Kemasan Curah / Pouch Polos (Khusus Kafe & Kedai)"
+                          className="text-xs"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="u-ws-notes" className="text-xs font-bold">Ketentuan & Catatan Grosir</Label>
+                        <Textarea
+                          id="u-ws-notes"
+                          rows={2}
+                          value={wholesaleNotes}
+                          onChange={(e) => setWholesaleNotes(e.target.value)}
+                          placeholder="Contoh: Melayani pasokan rutin toko oleh-oleh, kedai kopi, dan pengiriman luar kota."
+                          className="text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Kontak WhatsApp & Lokasi */}

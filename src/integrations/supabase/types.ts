@@ -372,8 +372,13 @@ export type Database = {
           name: string;
           price: number;
           quantity: number;
+          stock_quantity: number;
+          stock_status: string;
           umkm_id: string;
           unit: string;
+          wholesale_min_qty: number;
+          wholesale_price: number | null;
+          wholesale_unit: string | null;
         };
         Insert: {
           created_at?: string;
@@ -383,8 +388,13 @@ export type Database = {
           name: string;
           price: number;
           quantity?: number;
+          stock_quantity?: number;
+          stock_status?: string;
           umkm_id: string;
           unit: string;
+          wholesale_min_qty?: number;
+          wholesale_price?: number | null;
+          wholesale_unit?: string | null;
         };
         Update: {
           created_at?: string;
@@ -394,8 +404,13 @@ export type Database = {
           name?: string;
           price?: number;
           quantity?: number;
+          stock_quantity?: number;
+          stock_status?: string;
           umkm_id?: string;
           unit?: string;
+          wholesale_min_qty?: number;
+          wholesale_price?: number | null;
+          wholesale_unit?: string | null;
         };
         Relationships: [
           {

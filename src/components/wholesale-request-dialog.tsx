@@ -27,7 +27,19 @@ interface ItemRow {
 
 const selectClass = "w-full rounded-xl border border-input bg-background px-3 py-2 text-xs font-medium";
 
-export function WholesaleRequestDialog({ umkmList }: { umkmList: Umkm[] }) {
+export function WholesaleRequestDialog({
+  umkmList,
+  initialUmkmId,
+  initialQty,
+  initialUnit,
+  trigger,
+}: {
+  umkmList: Umkm[];
+  initialUmkmId?: string;
+  initialQty?: number;
+  initialUnit?: string;
+  trigger?: React.ReactNode;
+}) {
   const [open, setOpen] = React.useState(false);
   const [requesterType, setRequesterType] = React.useState<"personal" | "organisasi">("personal");
   const [fullName, setFullName] = React.useState("");
@@ -35,7 +47,14 @@ export function WholesaleRequestDialog({ umkmList }: { umkmList: Umkm[] }) {
   const [phone, setPhone] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [notes, setNotes] = React.useState("");
-  const [items, setItems] = React.useState<ItemRow[]>([{ key: 0, umkmId: "", quantity: "", unit: "pcs" }]);
+  const [items, setItems] = React.useState<ItemRow[]>([
+    {
+      key: 0,
+      umkmId: initialUmkmId || "",
+      quantity: initialQty ? String(initialQty) : "",
+      unit: initialUnit || "pcs",
+    },
+  ]);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [isSuccess, setIsSuccess] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -99,16 +118,25 @@ export function WholesaleRequestDialog({ umkmList }: { umkmList: Umkm[] }) {
       setPhone("");
       setEmail("");
       setNotes("");
-      setItems([{ key: nextKey.current++, umkmId: "", quantity: "", unit: "pcs" }]);
+      setItems([
+        {
+          key: nextKey.current++,
+          umkmId: initialUmkmId || "",
+          quantity: initialQty ? String(initialQty) : "",
+          unit: initialUnit || "pcs",
+        },
+      ]);
     }
   };
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="clay" size="lg">
-          Ajukan Permintaan Grosir <ArrowRight className="size-4" />
-        </Button>
+        {trigger || (
+          <Button variant="clay" size="lg">
+            Ajukan Permintaan Grosir <ArrowRight className="size-4" />
+          </Button>
+        )}
       </DialogTrigger>
 
       <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto rounded-3xl sm:p-8">

@@ -1,5 +1,22 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Check, CircleAlert, Clock, ListChecks, MapPin, MessageCircle, Sparkles, Sprout, Target, TrendingUp, Users } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Boxes,
+  Check,
+  CircleAlert,
+  Clock,
+  ListChecks,
+  MapPin,
+  MessageCircle,
+  ShoppingBag,
+  Sparkles,
+  Sprout,
+  Store,
+  Target,
+  TrendingUp,
+  Users,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { LazyVideo } from "@/components/lazy-video";
@@ -7,13 +24,18 @@ import { InvestmentPie } from "@/components/investment-pie";
 import { InvestmentScoreCard } from "@/components/investment-score";
 import { fetchUmkmList } from "@/lib/umkm.functions";
 import { AjukanMinatDialog } from "@/components/ajukan-minat-dialog";
+import { WholesaleRequestDialog } from "@/components/wholesale-request-dialog";
 
 export const Route = createFileRoute("/umkm/$slug")({
   loader: async ({ params }) => {
     const list = await fetchUmkmList();
     const item = list.find((candidate) => candidate.slug === params.slug);
     if (!item) throw notFound();
-    return { item, related: list.filter((candidate) => candidate.slug !== item.slug).slice(0, 3) };
+    return {
+      item,
+      related: list.filter((candidate) => candidate.slug !== item.slug).slice(0, 3),
+      allUmkms: list,
+    };
   },
   head: ({ loaderData }) => ({
     meta: [
@@ -39,13 +61,13 @@ export const Route = createFileRoute("/umkm/$slug")({
 });
 
 function UmkmDetailPage() {
-  const { item, related } = Route.useLoaderData();
+  const { item, related, allUmkms } = Route.useLoaderData();
 
   return (
     <div className="min-h-screen bg-background">
       <SiteHeader />
       <main>
-        <section className="mx-auto max-w-6xl px-5 pb-14 pt-8 sm:px-6">
+        <section className="mx-auto max-w-6xl px-5 pb-12 pt-8 sm:px-6">
           <Link to="/" hash="umkm" className="inline-flex items-center gap-2 text-sm font-bold text-primary hover:text-accent"><ArrowLeft className="size-4" /> Kembali ke daftar</Link>
           <div className="mt-7 grid gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
             <div>
@@ -56,8 +78,165 @@ function UmkmDetailPage() {
             </div>
             <img src={item.image} alt={item.imageAlt} width={900} height={720} className="aspect-[5/4] w-full rounded-[2rem] object-cover shadow-[0_14px_0_var(--shadow-soft)]" />
           </div>
-          <div className="mt-10"><InvestmentScoreCard score={item.score} /></div>
         </section>
+
+        {/* Seksi Informasi Ketersediaan Stok & Pembelian Grosir (B2B) */}
+        {(item.stockInfo || item.wholesaleInfo) && (
+          <section className="border-t border-border bg-secondary/30 py-12">
+            <div className="mx-auto max-w-6xl px-5 sm:px-6">
+              <div className="grid gap-6 lg:grid-cols-2">
+                {/* Card 1: Stok & Kapasitas Produksi */}
+                {item.stockInfo && (
+                  <div className="flex flex-col justify-between rounded-3xl border border-border bg-card p-6 shadow-clay sm:p-8">
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <span className="grid size-11 place-items-center rounded-2xl bg-primary/10 text-primary">
+                            <Boxes className="size-6" />
+                          </span>
+                          <div>
+                            <p className="font-display text-xs font-bold uppercase tracking-wider text-primary">Ketersediaan Stok</p>
+                            <h3 className="font-display text-xl font-extrabold sm:text-2xl text-foreground">Stok & Kapasitas</h3>
+                          </div>
+                        </div>
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                          item.stockInfo.status === "ready"
+                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20"
+                            : item.stockInfo.status === "preorder"
+                            ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20"
+                            : "bg-muted text-muted-foreground"
+                        }`}>
+                          <span className="size-2 rounded-full bg-current animate-pulse" />
+                          {item.stockInfo.statusLabel || (item.stockInfo.status === "ready" ? "Ready Stock" : "Pre-Order")}
+                        </span>
+                      </div>
+
+                      <p className="mt-4 text-sm text-muted-foreground leading-relaxed">
+                        {item.stockInfo.note || `Informasi ketersediaan stok fisik dan estimasi kapasitas produksi berkala untuk ${item.name}.`}
+                      </p>
+
+                      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {typeof item.stockInfo.quantity === "number" && (
+                          <div className="rounded-2xl border border-border/80 bg-background p-3.5">
+                            <span className="block text-[11px] font-bold text-muted-foreground uppercase">Stok Siap Kirim</span>
+                            <span className="mt-1 block font-display text-xl font-black text-foreground">
+                              {item.stockInfo.quantity} <span className="text-xs font-semibold text-muted-foreground">{item.stockInfo.unit || "unit"}</span>
+                            </span>
+                          </div>
+                        )}
+                        {item.stockInfo.weeklyCapacity && (
+                          <div className="rounded-2xl border border-border/80 bg-background p-3.5">
+                            <span className="block text-[11px] font-bold text-muted-foreground uppercase">Kapasitas Mingguan</span>
+                            <span className="mt-1 block font-display text-sm font-bold text-foreground">
+                              {item.stockInfo.weeklyCapacity}
+                            </span>
+                          </div>
+                        )}
+                        {item.stockInfo.leadTime && (
+                          <div className="rounded-2xl border border-border/80 bg-background p-3.5 col-span-2 sm:col-span-1">
+                            <span className="block text-[11px] font-bold text-muted-foreground uppercase">Waktu Pengadaan</span>
+                            <span className="mt-1 block font-display text-sm font-bold text-foreground">
+                              {item.stockInfo.leadTime}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-6 border-t border-border/60 pt-4 flex items-center justify-between text-xs text-muted-foreground">
+                      <span>Diperbarui langsung oleh pengelola usaha</span>
+                      <span className="font-semibold text-foreground">Desa Klepu</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Card 2: Pembelian Grosir (B2B) */}
+                {item.wholesaleInfo && item.wholesaleInfo.isAvailable && (
+                  <div className="flex flex-col justify-between rounded-3xl border border-primary/30 bg-primary/[0.04] p-6 shadow-clay sm:p-8">
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <span className="grid size-11 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-clay">
+                            <Store className="size-6" />
+                          </span>
+                          <div>
+                            <p className="font-display text-xs font-bold uppercase tracking-wider text-primary">Jalur Kemitraan B2B</p>
+                            <h3 className="font-display text-xl font-extrabold sm:text-2xl text-foreground">Pembelian Grosir / Reseller</h3>
+                          </div>
+                        </div>
+                        <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-extrabold text-primary">
+                          Harga Grosir
+                        </span>
+                      </div>
+
+                      <div className="mt-5 flex flex-wrap items-baseline gap-2">
+                        <span className="font-display text-3xl font-extrabold text-primary sm:text-4xl">
+                          {item.wholesaleInfo.priceDisplay || `Rp${item.wholesaleInfo.pricePerUnit.toLocaleString("id-ID")} / pack`}
+                        </span>
+                        <span className="text-xs font-bold text-muted-foreground">
+                          (Minimal pembelian {item.wholesaleInfo.minOrder} {item.wholesaleInfo.minOrderUnit})
+                        </span>
+                      </div>
+
+                      {item.wholesaleInfo.tiers && item.wholesaleInfo.tiers.length > 0 && (
+                        <div className="mt-5 space-y-2">
+                          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Skema Harga Bertingkat:</span>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {item.wholesaleInfo.tiers.map((tier) => (
+                              <div key={tier.label} className="flex items-center justify-between rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs shadow-sm">
+                                <span className="font-medium text-muted-foreground">{tier.label}</span>
+                                <strong className="font-bold text-primary">Rp{tier.price.toLocaleString("id-ID")}</strong>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {item.wholesaleInfo.packagingOptions && item.wholesaleInfo.packagingOptions.length > 0 && (
+                        <div className="mt-4 space-y-1.5">
+                          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Pilihan Kemasan Grosir:</span>
+                          <ul className="space-y-1.5 text-xs text-muted-foreground">
+                            {item.wholesaleInfo.packagingOptions.map((opt) => (
+                              <li key={opt} className="flex items-center gap-2">
+                                <Check className="size-3.5 text-primary shrink-0" />
+                                <span>{opt}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-7 flex flex-wrap items-center gap-3 pt-4 border-t border-border/60">
+                      <WholesaleRequestDialog
+                        umkmList={allUmkms}
+                        initialUmkmId={item.id}
+                        initialQty={item.wholesaleInfo.minOrder}
+                        initialUnit={item.wholesaleInfo.minOrderUnit}
+                        trigger={
+                          <Button variant="clay" size="sm" className="gap-2 font-bold shadow-clay">
+                            <ShoppingBag className="size-4" /> Ajukan Pasokan Grosir
+                          </Button>
+                        }
+                      />
+                      {item.whatsapp && (
+                        <Button asChild variant="outline" size="sm" className="gap-2 font-semibold">
+                          <a
+                            href={`${item.whatsapp}&text=${encodeURIComponent(`Halo ${item.owner || "Pengelola"}, saya tertarik untuk melakukan pemesanan grosir produk ${item.product || item.name} sebanyak minimal ${item.wholesaleInfo.minOrder} ${item.wholesaleInfo.minOrderUnit}. Mohon info ketersediaan stok & skema pengirimannya.`)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <MessageCircle className="size-4 text-emerald-600" /> WhatsApp Grosir
+                          </a>
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
 
 
         <section className="border-y border-border bg-card">
@@ -151,6 +330,18 @@ function UmkmDetailPage() {
             <InfoList title="Solusi yang disiapkan" icon={<Target />} items={item.mitigations} tone="green" />
             <InfoList title="Persiapan pengembangan" icon={<Check />} items={item.prerequisites} tone="neutral" />
           </div>
+        </section>
+
+        {/* Seksi Penilaian Kelayakan & Skor Kesiapan Investasi (Diposisikan di Akhir Sebelum Simulasi ROI) */}
+        <section className="mx-auto max-w-6xl px-5 pb-8 pt-14 sm:px-6">
+          <div className="mb-8">
+            <p className="font-display text-xs font-bold uppercase tracking-wider text-primary">Asesmen Kesiapan Usaha</p>
+            <h2 className="mt-2 font-display text-3xl font-extrabold sm:text-4xl text-foreground">Skor Kelayakan Investasi</h2>
+            <p className="mt-3 max-w-2xl leading-relaxed text-muted-foreground">
+              Evaluasi komprehensif kelayakan {item.name} pada 5 dimensi bisnis desa: Bahan Baku, Pasar, Distribusi, Keuangan, dan Teknologi.
+            </p>
+          </div>
+          <InvestmentScoreCard score={item.score} />
         </section>
 
         {item.roiSimulation && (
