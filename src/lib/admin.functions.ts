@@ -57,6 +57,19 @@ export interface AdminWholesaleItem {
   items: { id: string; umkmId: string | null; productName: string; quantity: number; unit: string }[];
 }
 
+export interface AdminPotentialInterestItem {
+  id: string;
+  potentialId: string | null;
+  potentialTitle: string;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  preferredContacts: ContactMethod[];
+  notes: string | null;
+  status: "baru" | "dihubungi" | "selesai" | "dibatalkan";
+  createdAt: string;
+}
+
 export interface AdminMinatMutationInput {
   umkmId: string;
   fullName: string;
@@ -155,6 +168,86 @@ export const updateWholesaleStatusServerFn = createServerFn({ method: "POST" })
       return { success: true };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Gagal memperbarui status permintaan grosir";
+      return { success: false, error: message };
+    }
+  });
+
+export const adminDeleteWholesaleServerFn = createServerFn({ method: "POST" })
+  .validator((data: { requestId: string }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
+      const { error } = await supabase.rpc("admin_delete_wholesale_request", {
+        p_admin_token: adminToken,
+        p_request_id: data.requestId,
+      });
+
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal menghapus permintaan grosir";
+      return { success: false, error: message };
+    }
+  });
+
+export const getAdminPotentialInterestsServerFn = createServerFn({ method: "POST" }).handler(
+  async (): Promise<{ success: boolean; interests: AdminPotentialInterestItem[]; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, interests: [], error: MISSING_SESSION_ERROR };
+
+      const { data: result, error } = await supabase.rpc("get_all_potential_interests", {
+        p_admin_token: adminToken,
+      });
+
+      if (error) return { success: false, interests: [], error: error.message };
+      return { success: true, interests: (result || []) as unknown as AdminPotentialInterestItem[] };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal memuat minat peluang baru";
+      return { success: false, interests: [], error: message };
+    }
+  },
+);
+
+export const updatePotentialInterestStatusServerFn = createServerFn({ method: "POST" })
+  .validator((data: { interestId: string; status: string }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
+      const { error } = await supabase.rpc("update_potential_interest_status", {
+        p_admin_token: adminToken,
+        p_interest_id: data.interestId,
+        p_status: data.status,
+      });
+
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal memperbarui status minat peluang";
+      return { success: false, error: message };
+    }
+  });
+
+export const adminDeletePotentialInterestServerFn = createServerFn({ method: "POST" })
+  .validator((data: { interestId: string }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
+      const { error } = await supabase.rpc("admin_delete_potential_interest", {
+        p_admin_token: adminToken,
+        p_interest_id: data.interestId,
+      });
+
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal menghapus data minat peluang";
       return { success: false, error: message };
     }
   });
