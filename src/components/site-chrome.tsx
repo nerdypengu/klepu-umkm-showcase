@@ -81,6 +81,7 @@ function ScrollProgress() {
 export function SiteHeader() {
   const pathname = useLocation({ select: (location) => location.pathname });
   const active = useActiveSection(pathname === "/");
+  const showBookmarks = !pathname.startsWith("/admin") && !pathname.startsWith("/login");
 
   return (
     <header className="site-header sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-md">
@@ -118,12 +119,12 @@ export function SiteHeader() {
         </nav>
 
         <div className="hidden shrink-0 items-center gap-2 lg:flex">
-          <BookmarksDrawer />
+          {showBookmarks && <BookmarksDrawer />}
           <AccountControls />
         </div>
 
         <div className="ml-auto flex items-center gap-2 lg:hidden">
-          <BookmarksDrawer />
+          {showBookmarks && <BookmarksDrawer />}
           <Sheet>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon" aria-label="Buka menu">
