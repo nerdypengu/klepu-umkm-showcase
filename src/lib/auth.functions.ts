@@ -14,92 +14,87 @@ export interface UserProfile {
   createdAt: string;
 }
 
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export const loginUserServerFn = createServerFn({ method: "POST" })
-  .validator((data: { username: string; password: string }) => data)
-  .handler(async ({ data }): Promise<{ success: boolean; user?: UserProfile; token?: string; error?: string }> => {
+  .validator((data: { username: string; password: string; honeypot?: string }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; user?: UserProfile; error?: string }> => {
     try {
+      // Silently reject automated bots that fill the hidden honeypot field.
+      if (data.honeypot && data.honeypot.trim().length > 0) {
+        await delay(1000);
+        return { success: false, error: "Username atau password salah" };
+      }
+
+      const { getClientIp, setAdminSessionCookie } = await import("@/lib/admin-session.server");
+      const clientIp = getClientIp();
+
       const { data: result, error } = await supabase.rpc("login_user", {
         p_username: data.username,
         p_password: data.password,
+        p_ip: clientIp,
       });
 
       if (error) {
+        await delay(1000);
         return { success: false, error: error.message };
       }
 
       // login_user reports wrong password / lockout as {error}, not as a database error.
       const res = result as unknown as { error?: string; user?: UserProfile; token?: string };
-      if (res.error || !res.user) {
+      if (res.error || !res.user || !res.token) {
+        await delay(1000);
         return { success: false, error: res.error || "Login gagal" };
       }
 
-      return res.token ? { success: true, user: res.user, token: res.token } : { success: true, user: res.user };
+      // Store session token strictly in an HttpOnly cookie — never return it to client JS.
+      setAdminSessionCookie(res.token);
+
+      return { success: true, user: res.user };
     } catch (err: unknown) {
+      await delay(1000);
       const message = err instanceof Error ? err.message : "Terjadi kesalahan saat login";
       return { success: false, error: message };
     }
   });
 
-export const logoutUserServerFn = createServerFn({ method: "POST" })
-  .validator((data: { token?: string | null }) => data)
-  .handler(async ({ data }): Promise<{ success: boolean }> => {
+export const getCurrentAdminServerFn = createServerFn({ method: "GET" }).handler(
+  async (): Promise<{ user: UserProfile | null }> => {
     try {
-      if (data.token) {
-        await supabase.rpc("logout_user", { p_token: data.token });
+      const { getAdminSessionToken, clearAdminSessionCookie } = await import("@/lib/admin-session.server");
+      const token = getAdminSessionToken();
+      if (!token) {
+        return { user: null };
       }
+
+      const { data: result, error } = await supabase.rpc("get_admin_session_profile", {
+        p_token: token,
+      });
+
+      if (error || !result) {
+        clearAdminSessionCookie();
+        return { user: null };
+      }
+
+      return { user: result as unknown as UserProfile };
+    } catch {
+      return { user: null };
+    }
+  },
+);
+
+export const logoutUserServerFn = createServerFn({ method: "POST" }).handler(
+  async (): Promise<{ success: boolean }> => {
+    try {
+      const { getAdminSessionToken, clearAdminSessionCookie } = await import("@/lib/admin-session.server");
+      const token = getAdminSessionToken();
+      if (token) {
+        await supabase.rpc("logout_user", { p_token: token });
+      }
+      clearAdminSessionCookie();
       return { success: true };
     } catch {
       return { success: true };
     }
-  });
-
-export const registerMitraServerFn = createServerFn({ method: "POST" })
-  .validator(
-    (data: {
-      username: string;
-      password: string;
-      fullName: string;
-      phone: string;
-      mitraType?: "personal" | "organisasi" | "persero";
-      organizationName?: string | null;
-      organizationPosition?: string | null;
-      address?: string | null;
-    }) => data,
-  )
-  .handler(async ({ data }): Promise<{ success: boolean; user?: UserProfile; error?: string }> => {
-    try {
-      const { data: result, error } = await supabase.rpc("register_mitra", {
-        p_username: data.username,
-        p_password: data.password,
-        p_full_name: data.fullName,
-        p_phone: data.phone,
-        p_mitra_type: data.mitraType || "personal",
-        p_organization_name: data.organizationName || null,
-        p_organization_position: data.organizationPosition || null,
-        p_address: data.address || null,
-      });
-
-      if (error) {
-        return { success: false, error: error.message };
-      }
-
-      const raw = result as Record<string, unknown>;
-      const userProfile: UserProfile = {
-        id: raw["id"] as string,
-        username: raw["username"] as string,
-        fullName: (raw["full_name"] || raw["fullName"]) as string,
-        role: raw["role"] as "admin" | "mitra",
-        mitraType: (raw["mitra_type"] || raw["mitraType"]) as "personal" | "organisasi" | "persero",
-        organizationName: (raw["organization_name"] || raw["organizationName"] || null) as string | null,
-        organizationPosition: (raw["organization_position"] || raw["organizationPosition"] || null) as string | null,
-        phone: raw["phone"] as string,
-        address: (raw["address"] || null) as string | null,
-        createdAt: (raw["created_at"] || raw["createdAt"]) as string,
-      };
-
-      return { success: true, user: userProfile };
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Terjadi kesalahan saat pendaftaran";
-      return { success: false, error: message };
-    }
-  });
+  },
+);

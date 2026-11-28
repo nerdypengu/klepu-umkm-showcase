@@ -12,8 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as MitraRouteImport } from './routes/mitra'
-import { Route as RegisterRouteImport } from './routes/register'
 import { Route as UmkmSlugRouteImport } from './routes/umkm.$slug'
 
 const IndexRoute = IndexRouteImport.update({
@@ -31,16 +29,6 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const MitraRoute = MitraRouteImport.update({
-  id: '/mitra',
-  path: '/mitra',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RegisterRoute = RegisterRouteImport.update({
-  id: '/register',
-  path: '/register',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const UmkmSlugRoute = UmkmSlugRouteImport.update({
   id: '/umkm/$slug',
   path: '/umkm/$slug',
@@ -51,16 +39,12 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/login': typeof LoginRoute
-  '/mitra': typeof MitraRoute
-  '/register': typeof RegisterRoute
   '/umkm/$slug': typeof UmkmSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/login': typeof LoginRoute
-  '/mitra': typeof MitraRoute
-  '/register': typeof RegisterRoute
   '/umkm/$slug': typeof UmkmSlugRoute
 }
 export interface FileRoutesById {
@@ -68,31 +52,20 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/login': typeof LoginRoute
-  '/mitra': typeof MitraRoute
-  '/register': typeof RegisterRoute
   '/umkm/$slug': typeof UmkmSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/login' | '/mitra' | '/register' | '/umkm/$slug'
+  fullPaths: '/' | '/admin' | '/login' | '/umkm/$slug'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/login' | '/mitra' | '/register' | '/umkm/$slug'
-  id:
-    | '__root__'
-    | '/'
-    | '/admin'
-    | '/login'
-    | '/mitra'
-    | '/register'
-    | '/umkm/$slug'
+  to: '/' | '/admin' | '/login' | '/umkm/$slug'
+  id: '__root__' | '/' | '/admin' | '/login' | '/umkm/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   LoginRoute: typeof LoginRoute
-  MitraRoute: typeof MitraRoute
-  RegisterRoute: typeof RegisterRoute
   UmkmSlugRoute: typeof UmkmSlugRoute
 }
 
@@ -119,20 +92,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/mitra': {
-      id: '/mitra'
-      path: '/mitra'
-      fullPath: '/mitra'
-      preLoaderRoute: typeof MitraRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/register': {
-      id: '/register'
-      path: '/register'
-      fullPath: '/register'
-      preLoaderRoute: typeof RegisterRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/umkm/$slug': {
       id: '/umkm/$slug'
       path: '/umkm/$slug'
@@ -147,8 +106,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   LoginRoute: LoginRoute,
-  MitraRoute: MitraRoute,
-  RegisterRoute: RegisterRoute,
   UmkmSlugRoute: UmkmSlugRoute,
 }
 export const routeTree = rootRouteImport

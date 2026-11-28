@@ -1,13 +1,19 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import * as React from "react";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
-import { LogIn, UserPlus, AlertCircle } from "lucide-react";
+import { ShieldCheck, AlertCircle } from "lucide-react";
 
 export const Route = createFileRoute("/login")({
+  head: () => ({
+    meta: [
+      { name: "robots", content: "noindex, nofollow" },
+      { title: "Masuk Pengelola — Lapak UMKM Desa Klepu" },
+    ],
+  }),
   component: LoginPage,
 });
 
@@ -17,6 +23,7 @@ function LoginPage() {
 
   const [username, setUsername] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [honeypot, setHoneypot] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
@@ -25,7 +32,7 @@ function LoginPage() {
       if (isAdmin) {
         navigate({ to: "/admin" });
       } else {
-        navigate({ to: "/mitra" });
+        navigate({ to: "/" });
       }
     }
   }, [isLoggedIn, isAdmin, navigate]);
@@ -40,7 +47,7 @@ function LoginPage() {
     }
 
     setIsSubmitting(true);
-    const res = await login(username.trim(), password);
+    const res = await login(username.trim(), password, honeypot);
     setIsSubmitting(false);
 
     if (!res.success) {
@@ -56,11 +63,11 @@ function LoginPage() {
         <div className="w-full max-w-md rounded-3xl border border-border/80 bg-card p-8 shadow-clay">
           <div className="mb-6 text-center">
             <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-clay">
-              <LogIn className="size-6" />
+              <ShieldCheck className="size-6" />
             </span>
-            <h1 className="font-display text-2xl font-bold tracking-tight">Masuk Akun Mitra</h1>
+            <h1 className="font-display text-2xl font-bold tracking-tight">Masuk Pengelola Desa</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Gunakan username dan password yang telah Anda daftarkan
+              Khusus admin dan pengurus Desa Klepu
             </p>
           </div>
 
@@ -72,12 +79,25 @@ function LoginPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Hidden honeypot input against automated login bots */}
+            <div className="hidden" aria-hidden="true">
+              <label htmlFor="login-website">Website</label>
+              <input
+                id="login-website"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={honeypot}
+                onChange={(e) => setHoneypot(e.target.value)}
+              />
+            </div>
+
             <div className="space-y-1.5">
               <Label htmlFor="username">Username</Label>
               <Input
                 id="username"
                 type="text"
-                placeholder="misal: budi_santoso atau pt_makmur"
+                placeholder="Username pengelola"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 autoCapitalize="none"
@@ -112,13 +132,6 @@ function LoginPage() {
               {isSubmitting ? "Memproses..." : "Masuk"}
             </Button>
           </form>
-
-          <div className="mt-6 border-t border-border/60 pt-5 text-center text-xs text-muted-foreground">
-            Belum memiliki akun mitra?{" "}
-            <Link to="/register" className="font-bold text-primary hover:underline">
-              Daftar Mitra Sekarang
-            </Link>
-          </div>
         </div>
       </main>
 

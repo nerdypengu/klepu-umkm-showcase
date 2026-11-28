@@ -1,17 +1,17 @@
 import * as React from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { ArrowUpRight, Briefcase, LogOut, Menu, ShieldCheck, User } from "lucide-react";
+import { ArrowUpRight, LogOut, Menu, ShieldCheck, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { BookmarksDrawer } from "@/components/bookmarks-drawer";
 import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { hash: "visi", label: "Visi" },
   { hash: "umkm", label: "UMKM" },
-  { hash: "peluang", label: "Peluang" },
+  { hash: "peluang", label: "Potensi" },
   { hash: "grosir", label: "Grosir" },
-  { hash: "bermitra", label: "Cara Bermitra" },
+  { hash: "bermitra", label: "Kerjasama" },
 ] as const;
 
 const VILLAGE_URL = "https://klepu-sooko.desa.id/";
@@ -90,8 +90,8 @@ export function SiteHeader() {
             K
           </span>
           <span className="leading-tight">
-            <span className="block font-display text-[15px] font-bold">Lapak UMKM Klepu</span>
-            <span className="block text-[11px] text-muted-foreground">Desa Klepu · Sooko</span>
+            <span className="block font-display text-base font-bold">Lapak UMKM Klepu</span>
+            <span className="block text-xs text-muted-foreground">Desa Klepu · Sooko</span>
           </span>
         </Link>
 
@@ -117,11 +117,13 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="hidden shrink-0 items-center gap-3 lg:flex">
+        <div className="hidden shrink-0 items-center gap-2 lg:flex">
+          <BookmarksDrawer />
           <AccountControls />
         </div>
 
-        <div className="ml-auto flex items-center gap-1 lg:hidden">
+        <div className="ml-auto flex items-center gap-2 lg:hidden">
+          <BookmarksDrawer />
           <Sheet>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon" aria-label="Buka menu">
@@ -166,39 +168,22 @@ export function SiteHeader() {
 function AccountControls({ stacked = false }: { stacked?: boolean }) {
   const { user, isLoggedIn, isAdmin, logout } = useAuth();
 
-  if (!isLoggedIn) {
-    return (
-      <div className={cn("flex items-center gap-2", stacked && "flex-col items-stretch")}>
-        <Button asChild variant="ghost" size="sm">
-          <Link to="/register">Daftar</Link>
-        </Button>
-        <Button asChild variant="clay" size="sm">
-          <Link to="/login">Masuk</Link>
-        </Button>
-      </div>
-    );
+  if (!isLoggedIn || !isAdmin) {
+    return null;
   }
 
   return (
     <div className={cn("flex items-center gap-2", stacked && "flex-col items-stretch")}>
-      {isAdmin ? (
-        <Button asChild variant="clay" size="sm">
-          <Link to="/admin">
-            <ShieldCheck className="size-4" /> Admin
-          </Link>
-        </Button>
-      ) : (
-        <Button asChild variant="clay" size="sm">
-          <Link to="/mitra">
-            <Briefcase className="size-4" /> Minat Saya
-          </Link>
-        </Button>
-      )}
+      <Button asChild variant="clay" size="sm">
+        <Link to="/admin">
+          <ShieldCheck className="size-4" /> Admin
+        </Link>
+      </Button>
       <div className="flex items-center gap-1.5 rounded-xl border border-border/80 bg-muted/40 px-3 py-1.5 text-xs">
         <User className="size-3.5 text-primary" />
         <span className="max-w-[9rem] truncate font-semibold">{user?.fullName}</span>
         <span className="rounded bg-primary/10 px-1 py-0.5 text-[10px] font-bold uppercase text-primary">
-          {user?.role === "admin" ? "Admin" : user?.mitraType}
+          Admin
         </span>
       </div>
       <Button variant="ghost" size="sm" onClick={logout} title="Keluar" className="text-muted-foreground hover:text-destructive">
@@ -236,12 +221,9 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
             ))}
           </FooterColumn>
 
-          <FooterColumn title="Akun & Tautan">
+          <FooterColumn title="Tautan Desa">
             <Link to="/login" className="hover:text-primary">
-              Masuk
-            </Link>
-            <Link to="/register" className="hover:text-primary">
-              Daftar Mitra
+              Login Pengelola
             </Link>
             <a href={VILLAGE_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-primary">
               Website Desa Klepu <ArrowUpRight className="size-3.5" />
