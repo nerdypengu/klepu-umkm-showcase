@@ -725,6 +725,14 @@ export type Database = {
         Args: { p_admin_token: string; p_minat_id: string };
         Returns: Json;
       };
+      admin_delete_potential_interest: {
+        Args: { p_admin_token: string; p_interest_id: string };
+        Returns: Json;
+      };
+      admin_delete_wholesale_request: {
+        Args: { p_admin_token: string; p_request_id: string };
+        Returns: Json;
+      };
       admin_save_umkm: {
         Args: { p_admin_token: string; p_data: Json; p_id: string; p_slug: string; p_sort_order?: number | null };
         Returns: Json;
@@ -757,6 +765,7 @@ export type Database = {
       get_admin_session_profile: { Args: { p_token: string }; Returns: Json };
       get_all_minat: { Args: { p_admin_token: string }; Returns: Json };
       get_all_mitra: { Args: { p_admin_token: string }; Returns: Json };
+      get_all_potential_interests: { Args: { p_admin_token: string }; Returns: Json };
       get_all_wholesale_requests: { Args: { p_admin_token: string }; Returns: Json };
       get_my_minat: { Args: { p_token: string }; Returns: Json };
       login_user: { Args: { p_ip?: string | null; p_password: string; p_username: string }; Returns: Json };
@@ -797,7 +806,14 @@ export type Database = {
         Returns: Json;
       };
       submit_potential_interest: {
-        Args: { p_email?: string | null; p_full_name: string; p_notes?: string | null; p_phone: string; p_potential_id: string };
+        Args: {
+          p_email?: string | null;
+          p_full_name: string;
+          p_notes?: string | null;
+          p_phone: string;
+          p_potential_id: string;
+          p_preferred_contacts?: string[];
+        };
         Returns: Json;
       };
       submit_wholesale_request: {
@@ -815,6 +831,10 @@ export type Database = {
       };
       update_minat_status: {
         Args: { p_admin_notes?: string | null; p_admin_token: string; p_minat_id: string; p_status: string };
+        Returns: Json;
+      };
+      update_potential_interest_status: {
+        Args: { p_admin_token: string; p_interest_id: string; p_status: string };
         Returns: Json;
       };
       update_wholesale_request_status: {
