@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { AdminContactActions } from "@/components/admin-contact-actions";
 import type { AdminMinatItem } from "@/lib/admin.functions";
 import {
   Briefcase,
@@ -17,15 +18,11 @@ import {
   Building,
   User,
   Phone,
+  Mail,
   FileText,
   Download,
-  ExternalLink,
   Save,
   MessageSquare,
-  Clock,
-  CheckCircle2,
-  XCircle,
-  Sparkles,
 } from "lucide-react";
 
 interface AdminMinatDetailDialogProps {
@@ -105,22 +102,26 @@ export function AdminMinatDetailDialog({
                   </span>
                 </div>
                 <p className="text-muted-foreground">
-                  @{minat.mitraUsername} {minat.organizationName && `· ${minat.organizationName}`}
+                  {minat.mitraUsername ? `@${minat.mitraUsername}` : "Pengajuan Tamu"}
+                  {minat.organizationName && ` · ${minat.organizationName}`}
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-muted-foreground">
                   <span className="inline-flex items-center gap-1 font-semibold text-foreground">
                     <Phone className="size-3 text-primary" /> {minat.contactPhone}
                   </span>
-                  <a
-                    href={`https://wa.me/${minat.contactPhone.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
-                      `Halo ${minat.mitraFullName}, terima kasih telah mengajukan minat investasi untuk UMKM ${minat.umkmName} di Desa Klepu. Kami ingin menindaklanjuti proposal Anda.`,
-                    )}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400"
-                  >
-                    Hubungi via WhatsApp <ExternalLink className="size-2.5" />
-                  </a>
+                  {minat.email && (
+                    <span className="inline-flex items-center gap-1 text-foreground/80">
+                      <Mail className="size-3 text-primary" /> {minat.email}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-2.5">
+                  <AdminContactActions
+                    phone={minat.contactPhone}
+                    email={minat.email}
+                    preferredContacts={minat.preferredContacts}
+                    whatsappMessage={`Halo ${minat.mitraFullName}, terima kasih telah mengajukan minat kerjasama untuk UMKM ${minat.umkmName} di Desa Klepu. Kami ingin menindaklanjuti rencana Anda.`}
+                  />
                 </div>
               </div>
             </div>
@@ -205,7 +206,7 @@ export function AdminMinatDetailDialog({
 
             <div className="space-y-1">
               <Label htmlFor="m-notes" className="text-xs">
-                Catatan / Tanggapan Resmi untuk Mitra (dapat dilihat oleh mitra di dashboard mereka)
+                Catatan Internal Pengelola Desa
               </Label>
               <Textarea
                 id="m-notes"

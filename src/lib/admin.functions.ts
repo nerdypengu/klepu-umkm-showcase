@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import type { Umkm } from "@/lib/umkm-data";
+import type { ContactMethod } from "@/lib/contact-utils";
 
 export interface AdminDashboardStats {
   totalUmkm: number;
@@ -16,31 +17,18 @@ export interface AdminDashboardStats {
   totalNominalInvestasi: number;
 }
 
-export interface AdminMitraItem {
-  id: string;
-  username: string;
-  fullName: string;
-  role: "admin" | "mitra";
-  mitraType: "personal" | "organisasi" | "persero";
-  organizationName: string | null;
-  organizationPosition: string | null;
-  phone: string;
-  address: string | null;
-  isActive: boolean;
-  createdAt: string;
-  totalMinat: number;
-}
-
 export interface AdminMinatItem {
   id: string;
-  userId: string;
+  userId: string | null;
   umkmId: string;
   umkmName: string;
   umkmCategory: string;
-  mitraUsername: string;
+  mitraUsername: string | null;
   mitraFullName: string;
   mitraType: "personal" | "organisasi" | "persero";
   organizationName: string | null;
+  email: string | null;
+  preferredContacts: ContactMethod[];
   investmentType: string;
   targetItem: string | null;
   nominalInvestment: number | null;
@@ -61,6 +49,7 @@ export interface AdminWholesaleItem {
   organizationName: string | null;
   phone: string;
   email: string | null;
+  preferredContacts: ContactMethod[];
   notes: string | null;
   status: "baru" | "dihubungi" | "selesai" | "dibatalkan";
   createdAt: string;
@@ -68,104 +57,101 @@ export interface AdminWholesaleItem {
   items: { id: string; umkmId: string | null; productName: string; quantity: number; unit: string }[];
 }
 
-export const getAdminDashboardStatsServerFn = createServerFn({ method: "POST" })
-  .validator((data: { adminToken: string }) => data)
-  .handler(
-    async ({ data }): Promise<{ success: boolean; stats?: AdminDashboardStats; error?: string }> => {
-      try {
-        const { data: result, error } = await supabase.rpc("get_admin_dashboard_stats", {
-          p_admin_token: data.adminToken,
-        });
+export interface AdminMinatMutationInput {
+  umkmId: string;
+  fullName: string;
+  mitraType: "personal" | "organisasi" | "persero";
+  organizationName?: string | null;
+  email?: string | null;
+  preferredContacts: ContactMethod[];
+  investmentType: "modal_kerja" | "pengadaan_alat" | "bagi_hasil" | "kemitraan_distribusi" | "lainnya";
+  targetItem?: string | null;
+  nominalInvestment?: number | null;
+  notes: string;
+  contactPhone: string;
+  status: "menunggu_konfirmasi" | "dalam_diskusi" | "disetujui" | "ditolak" | "selesai";
+  adminNotes?: string | null;
+}
 
-        if (error) {
-          return { success: false, error: error.message };
-        }
+const MISSING_SESSION_ERROR = "Sesi admin tidak valid atau telah berakhir. Silakan masuk kembali.";
 
-        return { success: true, stats: result as unknown as AdminDashboardStats };
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "Gagal memuat statistik admin";
-        return { success: false, error: message };
-      }
-    },
-  );
+async function requireAdminCookieToken(): Promise<string | null> {
+  const { getAdminSessionToken } = await import("@/lib/admin-session.server");
+  const token = getAdminSessionToken();
+  return token && token.trim().length > 0 ? token : null;
+}
 
-export const getAdminMitraListServerFn = createServerFn({ method: "POST" })
-  .validator((data: { adminToken: string }) => data)
-  .handler(
-    async ({ data }): Promise<{ success: boolean; mitras: AdminMitraItem[]; error?: string }> => {
-      try {
-        const { data: result, error } = await supabase.rpc("get_all_mitra", {
-          p_admin_token: data.adminToken,
-        });
+export const getAdminDashboardStatsServerFn = createServerFn({ method: "POST" }).handler(
+  async (): Promise<{ success: boolean; stats?: AdminDashboardStats; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
 
-        if (error) {
-          return { success: false, mitras: [], error: error.message };
-        }
+      const { data: result, error } = await supabase.rpc("get_admin_dashboard_stats", {
+        p_admin_token: adminToken,
+      });
 
-        return { success: true, mitras: (result || []) as unknown as AdminMitraItem[] };
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "Gagal memuat daftar mitra";
-        return { success: false, mitras: [], error: message };
-      }
-    },
-  );
+      if (error) return { success: false, error: error.message };
+      return { success: true, stats: result as unknown as AdminDashboardStats };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal memuat statistik admin";
+      return { success: false, error: message };
+    }
+  },
+);
 
-export const getAdminMinatListServerFn = createServerFn({ method: "POST" })
-  .validator((data: { adminToken: string }) => data)
-  .handler(
-    async ({ data }): Promise<{ success: boolean; minats: AdminMinatItem[]; error?: string }> => {
-      try {
-        const { data: result, error } = await supabase.rpc("get_all_minat", {
-          p_admin_token: data.adminToken,
-        });
+export const getAdminMinatListServerFn = createServerFn({ method: "POST" }).handler(
+  async (): Promise<{ success: boolean; minats: AdminMinatItem[]; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, minats: [], error: MISSING_SESSION_ERROR };
 
-        if (error) {
-          return { success: false, minats: [], error: error.message };
-        }
+      const { data: result, error } = await supabase.rpc("get_all_minat", {
+        p_admin_token: adminToken,
+      });
 
-        return { success: true, minats: (result || []) as unknown as AdminMinatItem[] };
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "Gagal memuat daftar minat";
-        return { success: false, minats: [], error: message };
-      }
-    },
-  );
+      if (error) return { success: false, minats: [], error: error.message };
+      return { success: true, minats: (result || []) as unknown as AdminMinatItem[] };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal memuat daftar minat";
+      return { success: false, minats: [], error: message };
+    }
+  },
+);
 
-export const getAdminWholesaleListServerFn = createServerFn({ method: "POST" })
-  .validator((data: { adminToken: string }) => data)
-  .handler(
-    async ({ data }): Promise<{ success: boolean; requests: AdminWholesaleItem[]; error?: string }> => {
-      try {
-        const { data: result, error } = await supabase.rpc("get_all_wholesale_requests", {
-          p_admin_token: data.adminToken,
-        });
+export const getAdminWholesaleListServerFn = createServerFn({ method: "POST" }).handler(
+  async (): Promise<{ success: boolean; requests: AdminWholesaleItem[]; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, requests: [], error: MISSING_SESSION_ERROR };
 
-        if (error) {
-          return { success: false, requests: [], error: error.message };
-        }
+      const { data: result, error } = await supabase.rpc("get_all_wholesale_requests", {
+        p_admin_token: adminToken,
+      });
 
-        return { success: true, requests: (result || []) as unknown as AdminWholesaleItem[] };
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "Gagal memuat permintaan grosir";
-        return { success: false, requests: [], error: message };
-      }
-    },
-  );
+      if (error) return { success: false, requests: [], error: error.message };
+      return { success: true, requests: (result || []) as unknown as AdminWholesaleItem[] };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal memuat permintaan grosir";
+      return { success: false, requests: [], error: message };
+    }
+  },
+);
 
 export const updateWholesaleStatusServerFn = createServerFn({ method: "POST" })
-  .validator((data: { adminToken: string; requestId: string; status: string }) => data)
+  .validator((data: { requestId: string; status: string }) => data)
   .handler(async ({ data }): Promise<{ success: boolean; error?: string }> => {
     try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
       const { error } = await supabase.rpc("update_wholesale_request_status", {
-        p_admin_token: data.adminToken,
+        p_admin_token: adminToken,
         p_request_id: data.requestId,
         p_status: data.status,
       });
 
-      if (error) {
-        return { success: false, error: error.message };
-      }
-
+      if (error) return { success: false, error: error.message };
       return { success: true };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Gagal memperbarui status permintaan grosir";
@@ -173,21 +159,112 @@ export const updateWholesaleStatusServerFn = createServerFn({ method: "POST" })
     }
   });
 
-export const updateMinatStatusServerFn = createServerFn({ method: "POST" })
-  .validator((data: { adminToken: string; minatId: string; status: string; adminNotes?: string }) => data)
+export const adminCreateMinatServerFn = createServerFn({ method: "POST" })
+  .validator((data: { minat: AdminMinatMutationInput }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; id?: string; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
+      const m = data.minat;
+      const { data: result, error } = await supabase.rpc("admin_create_minat", {
+        p_admin_token: adminToken,
+        p_umkm_id: m.umkmId,
+        p_full_name: m.fullName,
+        p_mitra_type: m.mitraType,
+        p_investment_type: m.investmentType,
+        p_phone: m.contactPhone,
+        p_notes: m.notes,
+        p_organization_name: m.organizationName ?? null,
+        p_email: m.email ?? null,
+        p_target_item: m.targetItem ?? null,
+        p_nominal: m.nominalInvestment ?? null,
+        p_status: m.status,
+        p_admin_notes: m.adminNotes ?? null,
+        p_preferred_contacts: m.preferredContacts,
+      });
+
+      if (error) return { success: false, error: error.message };
+
+      const idValue =
+        result && typeof result === "object" && !Array.isArray(result) ? result["id"] : undefined;
+
+      return typeof idValue === "string" ? { success: true, id: idValue } : { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal mencatat pengajuan minat";
+      return { success: false, error: message };
+    }
+  });
+
+export const adminUpdateMinatServerFn = createServerFn({ method: "POST" })
+  .validator((data: { minatId: string; minat: AdminMinatMutationInput }) => data)
   .handler(async ({ data }): Promise<{ success: boolean; error?: string }> => {
     try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
+      const m = data.minat;
+      const { error } = await supabase.rpc("admin_update_minat", {
+        p_admin_token: adminToken,
+        p_minat_id: data.minatId,
+        p_umkm_id: m.umkmId,
+        p_full_name: m.fullName,
+        p_mitra_type: m.mitraType,
+        p_investment_type: m.investmentType,
+        p_phone: m.contactPhone,
+        p_notes: m.notes,
+        p_organization_name: m.organizationName ?? null,
+        p_email: m.email ?? null,
+        p_target_item: m.targetItem ?? null,
+        p_nominal: m.nominalInvestment ?? null,
+        p_status: m.status,
+        p_admin_notes: m.adminNotes ?? null,
+        p_preferred_contacts: m.preferredContacts,
+      });
+
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal memperbarui data minat";
+      return { success: false, error: message };
+    }
+  });
+
+export const adminDeleteMinatServerFn = createServerFn({ method: "POST" })
+  .validator((data: { minatId: string }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
+      const { error } = await supabase.rpc("admin_delete_minat", {
+        p_admin_token: adminToken,
+        p_minat_id: data.minatId,
+      });
+
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal menghapus data minat";
+      return { success: false, error: message };
+    }
+  });
+
+export const updateMinatStatusServerFn = createServerFn({ method: "POST" })
+  .validator((data: { minatId: string; status: string; adminNotes?: string }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
       const { error } = await supabase.rpc("update_minat_status", {
-        p_admin_token: data.adminToken,
+        p_admin_token: adminToken,
         p_minat_id: data.minatId,
         p_status: data.status,
         p_admin_notes: data.adminNotes ?? null,
       });
 
-      if (error) {
-        return { success: false, error: error.message };
-      }
-
+      if (error) return { success: false, error: error.message };
       return { success: true };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Gagal memperbarui status minat";
@@ -196,9 +273,12 @@ export const updateMinatStatusServerFn = createServerFn({ method: "POST" })
   });
 
 export const saveUmkmServerFn = createServerFn({ method: "POST" })
-  .validator((data: { adminToken: string; umkm: Partial<Umkm> }) => data)
+  .validator((data: { umkm: Partial<Umkm> }) => data)
   .handler(async ({ data }): Promise<{ success: boolean; id?: string; error?: string }> => {
     try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
       const u = data.umkm;
       const id = u.id || `UMKM-${Date.now().toString().slice(-6)}`;
       const slug =
@@ -216,17 +296,14 @@ export const saveUmkmServerFn = createServerFn({ method: "POST" })
       };
 
       const { error } = await supabase.rpc("admin_save_umkm", {
-        p_admin_token: data.adminToken,
+        p_admin_token: adminToken,
         p_id: id,
         p_slug: slug,
         p_data: fullData as unknown as Json,
         p_sort_order: 0,
       });
 
-      if (error) {
-        return { success: false, error: error.message };
-      }
-
+      if (error) return { success: false, error: error.message };
       return { success: true, id };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Gagal menyimpan data UMKM";
@@ -235,18 +312,18 @@ export const saveUmkmServerFn = createServerFn({ method: "POST" })
   });
 
 export const deleteUmkmServerFn = createServerFn({ method: "POST" })
-  .validator((data: { adminToken: string; id: string }) => data)
+  .validator((data: { id: string }) => data)
   .handler(async ({ data }): Promise<{ success: boolean; error?: string }> => {
     try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
       const { error } = await supabase.rpc("admin_remove_umkm_record", {
-        p_admin_token: data.adminToken,
+        p_admin_token: adminToken,
         p_id: data.id,
       });
 
-      if (error) {
-        return { success: false, error: error.message };
-      }
-
+      if (error) return { success: false, error: error.message };
       return { success: true };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Gagal menghapus UMKM";

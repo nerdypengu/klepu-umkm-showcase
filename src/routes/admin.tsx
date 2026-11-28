@@ -5,22 +5,26 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
-import { AdminUmkmEditor } from "@/components/admin-umkm-dialog";
+import { AdminUmkmEditor, type AdminUmkmStats } from "@/components/admin-umkm-dialog";
 import { AdminMinatDetailDialog } from "@/components/admin-minat-detail-dialog";
+import { AdminMinatFormDialog } from "@/components/admin-minat-form-dialog";
+import { AdminContactActions } from "@/components/admin-contact-actions";
 import { fetchUmkmList } from "@/lib/umkm.functions";
 import { scoreTotal, type Umkm } from "@/lib/umkm-data";
 import {
   getAdminDashboardStatsServerFn,
-  getAdminMitraListServerFn,
   getAdminMinatListServerFn,
   getAdminWholesaleListServerFn,
+  adminCreateMinatServerFn,
+  adminUpdateMinatServerFn,
+  adminDeleteMinatServerFn,
   updateMinatStatusServerFn,
   updateWholesaleStatusServerFn,
   saveUmkmServerFn,
   deleteUmkmServerFn,
   type AdminDashboardStats,
-  type AdminMitraItem,
   type AdminMinatItem,
+  type AdminMinatMutationInput,
   type AdminWholesaleItem,
 } from "@/lib/admin.functions";
 import {
@@ -51,16 +55,21 @@ import {
 } from "lucide-react";
 
 export const Route = createFileRoute("/admin")({
+  head: () => ({
+    meta: [
+      { name: "robots", content: "noindex, nofollow" },
+      { title: "Dashboard Pengelola — Lapak UMKM Desa Klepu" },
+    ],
+  }),
   component: AdminDashboardPage,
 });
 
 function AdminDashboardPage() {
-  const { user, token, isLoggedIn, isAdmin, isLoading: authLoading } = useAuth();
+  const { isLoggedIn, isAdmin, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = React.useState<"overview" | "minat" | "grosir" | "mitra" | "umkm">("overview");
+  const [activeTab, setActiveTab] = React.useState<"overview" | "minat" | "grosir" | "umkm">("overview");
   const [stats, setStats] = React.useState<AdminDashboardStats | null>(null);
-  const [mitras, setMitras] = React.useState<AdminMitraItem[]>([]);
   const [minats, setMinats] = React.useState<AdminMinatItem[]>([]);
   const [wholesales, setWholesales] = React.useState<AdminWholesaleItem[]>([]);
   const [umkms, setUmkms] = React.useState<Umkm[]>([]);
@@ -70,8 +79,6 @@ function AdminDashboardPage() {
   // Filters
   const [searchMinat, setSearchMinat] = React.useState("");
   const [filterMinatStatus, setFilterMinatStatus] = React.useState<string>("all");
-  const [searchMitra, setSearchMitra] = React.useState("");
-  const [filterMitraType, setFilterMitraType] = React.useState<string>("all");
   const [searchWholesale, setSearchWholesale] = React.useState("");
   const [filterWholesaleStatus, setFilterWholesaleStatus] = React.useState<string>("all");
   const [searchUmkm, setSearchUmkm] = React.useState("");
@@ -83,23 +90,23 @@ function AdminDashboardPage() {
   const [isSavingUmkm, setIsSavingUmkm] = React.useState(false);
   const [umkmFormError, setUmkmFormError] = React.useState<string | null>(null);
 
-  // Minat Detail modal state
+  // Minat Detail & CRUD modal state
   const [selectedMinat, setSelectedMinat] = React.useState<AdminMinatItem | null>(null);
+  const [isMinatFormOpen, setIsMinatFormOpen] = React.useState(false);
+  const [editingMinat, setEditingMinat] = React.useState<AdminMinatItem | null>(null);
+  const [isSavingMinat, setIsSavingMinat] = React.useState(false);
 
   const loadData = React.useCallback(async () => {
-    if (!token) return;
     setIsLoading(true);
     try {
-      const [statsRes, mitrasRes, minatsRes, wholesalesRes, umkmList] = await Promise.all([
-        getAdminDashboardStatsServerFn({ data: { adminToken: token } }),
-        getAdminMitraListServerFn({ data: { adminToken: token } }),
-        getAdminMinatListServerFn({ data: { adminToken: token } }),
-        getAdminWholesaleListServerFn({ data: { adminToken: token } }),
+      const [statsRes, minatsRes, wholesalesRes, umkmList] = await Promise.all([
+        getAdminDashboardStatsServerFn(),
+        getAdminMinatListServerFn(),
+        getAdminWholesaleListServerFn(),
         fetchUmkmList().catch(() => []),
       ]);
 
       if (statsRes.success && statsRes.stats) setStats(statsRes.stats);
-      if (mitrasRes.success && mitrasRes.mitras) setMitras(mitrasRes.mitras);
       if (minatsRes.success && minatsRes.minats) setMinats(minatsRes.minats);
       if (wholesalesRes.success && wholesalesRes.requests) setWholesales(wholesalesRes.requests);
       if (umkmList) setUmkms(umkmList);
@@ -108,23 +115,22 @@ function AdminDashboardPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [token]);
+  }, []);
 
   React.useEffect(() => {
     if (!authLoading) {
-      if (!isLoggedIn || !isAdmin || !token) {
+      if (!isLoggedIn || !isAdmin) {
         navigate({ to: "/login" });
       } else {
         loadData();
       }
     }
-  }, [authLoading, isLoggedIn, isAdmin, token, navigate, loadData]);
+  }, [authLoading, isLoggedIn, isAdmin, navigate, loadData]);
 
   const handleUpdateStatus = async (minatId: string, newStatus: string) => {
-    if (!token) return;
     setIsUpdatingStatus(minatId);
     try {
-      const res = await updateMinatStatusServerFn({ data: { adminToken: token, minatId, status: newStatus } });
+      const res = await updateMinatStatusServerFn({ data: { minatId, status: newStatus } });
       if (res.success) {
         setMinats((prev) =>
           prev.map((item) =>
@@ -140,12 +146,10 @@ function AdminDashboardPage() {
   };
 
   const handleSaveMinatNotes = async (minatId: string, status: string, notes: string) => {
-    if (!token) return;
     setIsUpdatingStatus(minatId);
     try {
       const res = await updateMinatStatusServerFn({
         data: {
-          adminToken: token,
           minatId,
           status,
           adminNotes: notes,
@@ -177,13 +181,11 @@ function AdminDashboardPage() {
   };
 
   const handleSaveUmkm = async (formData: Partial<Umkm>) => {
-    if (!token) return;
     setIsSavingUmkm(true);
     setUmkmFormError(null);
     try {
       const res = await saveUmkmServerFn({
         data: {
-          adminToken: token,
           umkm: formData,
         },
       });
@@ -214,12 +216,11 @@ function AdminDashboardPage() {
   };
 
   const handleDeleteUmkm = async (id: string, name: string) => {
-    if (!token) return;
     if (!window.confirm(`Apakah Anda yakin ingin menonaktifkan / menghapus UMKM "${name}"?`)) {
       return;
     }
     try {
-      const res = await deleteUmkmServerFn({ data: { adminToken: token, id } });
+      const res = await deleteUmkmServerFn({ data: { id } });
       if (res.success) {
         const updated = await fetchUmkmList();
         setUmkms(updated);
@@ -237,10 +238,9 @@ function AdminDashboardPage() {
   };
 
   const handleUpdateWholesaleStatus = async (requestId: string, newStatus: string) => {
-    if (!token) return;
     setIsUpdatingStatus(requestId);
     try {
-      const res = await updateWholesaleStatusServerFn({ data: { adminToken: token, requestId, status: newStatus } });
+      const res = await updateWholesaleStatusServerFn({ data: { requestId, status: newStatus } });
       if (res.success) {
         setWholesales((prev) =>
           prev.map((item) =>
@@ -261,6 +261,53 @@ function AdminDashboardPage() {
     }
   };
 
+  const handleSaveMinatForm = async (formData: AdminMinatMutationInput, editId?: string) => {
+    setIsSavingMinat(true);
+    try {
+      const res = editId
+        ? await adminUpdateMinatServerFn({ data: { minatId: editId, minat: formData } })
+        : await adminCreateMinatServerFn({ data: { minat: formData } });
+
+      if (res.success) {
+        setIsMinatFormOpen(false);
+        setEditingMinat(null);
+        await loadData();
+        toast.success(editId ? "Data minat berhasil diperbarui" : "Data kontrak / minat berhasil dicatat");
+      } else {
+        toast.error("Gagal menyimpan data minat", {
+          description: res.error || "Terjadi kesalahan pada server",
+        });
+      }
+    } catch {
+      toast.error("Terjadi kesalahan saat menyimpan data minat");
+    } finally {
+      setIsSavingMinat(false);
+    }
+  };
+
+  const handleDeleteMinat = async (minatId: string, fullName: string, umkmName: string) => {
+    if (!window.confirm(`Hapus catatan minat/kontrak dari "${fullName}" untuk "${umkmName}"?`)) {
+      return;
+    }
+    setIsUpdatingStatus(minatId);
+    try {
+      const res = await adminDeleteMinatServerFn({ data: { minatId } });
+      if (res.success) {
+        if (selectedMinat?.id === minatId) setSelectedMinat(null);
+        await loadData();
+        toast.success("Data minat berhasil dihapus");
+      } else {
+        toast.error("Gagal menghapus data minat", {
+          description: res.error || "Terjadi kesalahan pada server",
+        });
+      }
+    } catch {
+      toast.error("Terjadi kesalahan saat menghapus data minat");
+    } finally {
+      setIsUpdatingStatus(null);
+    }
+  };
+
   const formatDate = (val: string) =>
     new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(new Date(val));
 
@@ -271,23 +318,15 @@ function AdminDashboardPage() {
 
   // Filtered lists
   const filteredMinats = minats.filter((item) => {
+    const q = searchMinat.toLowerCase();
     const matchesSearch =
-      item.mitraFullName.toLowerCase().includes(searchMinat.toLowerCase()) ||
-      item.mitraUsername.toLowerCase().includes(searchMinat.toLowerCase()) ||
-      item.umkmName.toLowerCase().includes(searchMinat.toLowerCase()) ||
-      (item.organizationName && item.organizationName.toLowerCase().includes(searchMinat.toLowerCase()));
+      item.mitraFullName.toLowerCase().includes(q) ||
+      (item.mitraUsername && item.mitraUsername.toLowerCase().includes(q)) ||
+      (item.email && item.email.toLowerCase().includes(q)) ||
+      item.umkmName.toLowerCase().includes(q) ||
+      (item.organizationName && item.organizationName.toLowerCase().includes(q));
     const matchesStatus = filterMinatStatus === "all" || item.status === filterMinatStatus;
     return matchesSearch && matchesStatus;
-  });
-
-  const filteredMitras = mitras.filter((item) => {
-    const matchesSearch =
-      item.fullName.toLowerCase().includes(searchMitra.toLowerCase()) ||
-      item.username.toLowerCase().includes(searchMitra.toLowerCase()) ||
-      (item.organizationName && item.organizationName.toLowerCase().includes(searchMitra.toLowerCase())) ||
-      item.phone.includes(searchMitra);
-    const matchesType = filterMitraType === "all" || item.mitraType === filterMitraType;
-    return matchesSearch && matchesType;
   });
 
   const filteredWholesales = wholesales.filter((item) => {
@@ -311,6 +350,34 @@ function AdminDashboardPage() {
     return matchesSearch && matchesCategory;
   });
 
+  // Derived overview metrics
+  const wholesaleBaruCount = wholesales.filter((w) => w.status === "baru").length;
+  const wholesaleDihubungiCount = wholesales.filter((w) => w.status === "dihubungi").length;
+  const wholesaleSelesaiCount = wholesales.filter((w) => w.status === "selesai").length;
+
+  const realizedInvestmentTotal = minats
+    .filter((m) => m.status === "disetujui" || m.status === "selesai")
+    .reduce((sum, m) => sum + (m.nominalInvestment ?? 0), 0);
+  const totalEstimatedInvestment = minats.reduce((sum, m) => sum + (m.nominalInvestment ?? 0), 0);
+
+  const editingUmkmStats: AdminUmkmStats | undefined = React.useMemo(() => {
+    const targetId = editingUmkm?.id;
+    if (!targetId) return undefined;
+
+    const matchingWholesales = wholesales.filter((w) => w.items.some((item) => item.umkmId === targetId));
+    const matchingMinats = minats.filter((m) => m.umkmId === targetId);
+    const approvedOrDone = matchingMinats.filter((m) => m.status === "disetujui" || m.status === "selesai");
+
+    return {
+      wholesaleTotal: matchingWholesales.length,
+      wholesaleDone: matchingWholesales.filter((w) => w.status === "selesai").length,
+      minatTotal: matchingMinats.length,
+      minatApprovedOrDone: approvedOrDone.length,
+      investedNominal: approvedOrDone.reduce((sum, m) => sum + (m.nominalInvestment ?? 0), 0),
+      totalEstimatedNominal: matchingMinats.reduce((sum, m) => sum + (m.nominalInvestment ?? 0), 0),
+    };
+  }, [editingUmkm?.id, wholesales, minats]);
+
   if (authLoading || (!isAdmin && isLoggedIn)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
@@ -328,6 +395,7 @@ function AdminDashboardPage() {
           <div className="mx-auto max-w-6xl">
             <AdminUmkmEditor
               umkm={editingUmkm}
+              umkmStats={editingUmkmStats}
               onBack={() => {
                 setIsEditingUmkm(false);
                 setEditingUmkm(null);
@@ -402,16 +470,6 @@ function AdminDashboardPage() {
               <Package className="size-4" /> Permintaan Grosir ({wholesales.length})
             </button>
             <button
-              onClick={() => setActiveTab("mitra")}
-              className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold whitespace-nowrap transition-all ${
-                activeTab === "mitra"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Users className="size-4" /> Data Mitra ({mitras.length})
-            </button>
-            <button
               onClick={() => setActiveTab("umkm")}
               className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold whitespace-nowrap transition-all ${
                 activeTab === "umkm"
@@ -439,17 +497,17 @@ function AdminDashboardPage() {
                   <p className="mt-1 text-xs text-muted-foreground">Entitas usaha aktif terdaftar</p>
                 </div>
 
-                {/* Total Mitra */}
+                {/* Permintaan Grosir */}
                 <div className="rounded-3xl border border-border/80 bg-card p-6 shadow-clay">
                   <div className="flex items-center justify-between text-muted-foreground">
-                    <span className="text-xs font-bold uppercase tracking-wider">Total Mitra</span>
-                    <Users className="size-5 text-primary" />
+                    <span className="text-xs font-bold uppercase tracking-wider">Permintaan Grosir</span>
+                    <Package className="size-5 text-primary" />
                   </div>
                   <div className="mt-3 font-display text-3xl font-extrabold text-foreground">
-                    {stats?.totalMitra ?? mitras.length}
+                    {wholesales.length}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {stats?.mitraPersonal ?? 0} Personal · {stats?.mitraOrganisasi ?? 0} Org · {stats?.mitraPersero ?? 0} Persero
+                    {wholesaleBaruCount} Baru · {wholesaleDihubungiCount} Dihubungi · {wholesaleSelesaiCount} Selesai
                   </p>
                 </div>
 
@@ -460,23 +518,25 @@ function AdminDashboardPage() {
                     <Briefcase className="size-5 text-primary" />
                   </div>
                   <div className="mt-3 font-display text-3xl font-extrabold text-foreground">
-                    {stats?.totalMinat ?? minats.length}
+                    {minats.length}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {stats?.minatMenunggu ?? 0} Baru · {stats?.minatDiskusi ?? 0} Diskusi · {stats?.minatDisetujui ?? 0} Disetujui
+                    {stats?.minatMenunggu ?? 0} Baru · {stats?.minatDiskusi ?? 0} Diskusi · {minats.filter((m) => m.status === "disetujui" || m.status === "selesai").length} Disetujui/Selesai
                   </p>
                 </div>
 
-                {/* Total Nominal Investasi */}
+                {/* Total Dana Investasi Terealisasi */}
                 <div className="rounded-3xl border border-border/80 bg-card p-6 shadow-clay">
                   <div className="flex items-center justify-between text-muted-foreground">
-                    <span className="text-xs font-bold uppercase tracking-wider">Total Estimasi Modal</span>
+                    <span className="text-xs font-bold uppercase tracking-wider">Dana Terealisasi</span>
                     <TrendingUp className="size-5 text-primary" />
                   </div>
                   <div className="mt-3 font-display text-2xl font-extrabold text-primary">
-                    {formatRupiah(stats?.totalNominalInvestasi)}
+                    {formatRupiah(realizedInvestmentTotal)}
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">Akumulasi minat investasi</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Estimasi total pengajuan: {formatRupiah(totalEstimatedInvestment)}
+                  </p>
                 </div>
               </div>
 
@@ -537,7 +597,7 @@ function AdminDashboardPage() {
                   />
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Filter className="size-4 text-muted-foreground" />
                   <select
                     value={filterMinatStatus}
@@ -551,6 +611,17 @@ function AdminDashboardPage() {
                     <option value="ditolak">Ditolak</option>
                     <option value="selesai">Selesai</option>
                   </select>
+                  <Button
+                    variant="clay"
+                    size="sm"
+                    onClick={() => {
+                      setEditingMinat(null);
+                      setIsMinatFormOpen(true);
+                    }}
+                    className="h-9 gap-1.5 text-xs font-bold"
+                  >
+                    <Plus className="size-3.5" /> Catat Minat / Kontrak Manual
+                  </Button>
                 </div>
               </div>
 
@@ -577,9 +648,18 @@ function AdminDashboardPage() {
                         <tr key={m.id} className="hover:bg-muted/20">
                           <td className="px-4 py-3.5">
                             <div className="font-semibold text-foreground">{m.mitraFullName}</div>
-                            <div className="text-[11px] text-muted-foreground">@{m.mitraUsername}</div>
+                            {m.mitraUsername ? (
+                              <div className="text-[11px] text-muted-foreground">@{m.mitraUsername}</div>
+                            ) : (
+                              <span className="mt-0.5 inline-block rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-secondary-foreground">
+                                Tamu · {m.mitraType}
+                              </span>
+                            )}
                             {m.organizationName && (
-                              <div className="text-[11px] font-medium text-primary">{m.organizationName}</div>
+                              <div className="mt-0.5 text-[11px] font-medium text-primary">{m.organizationName}</div>
+                            )}
+                            {m.email && (
+                              <div className="mt-0.5 text-[11px] text-muted-foreground">{m.email}</div>
                             )}
                           </td>
                           <td className="px-4 py-3.5">
@@ -636,7 +716,7 @@ function AdminDashboardPage() {
                             </select>
                           </td>
                           <td className="px-4 py-3.5 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -645,19 +725,33 @@ function AdminDashboardPage() {
                               >
                                 <Eye className="size-3.5" /> Detail
                               </Button>
-                              <Button asChild variant="clay" size="sm" className="h-8 gap-1 text-xs">
-                                <a
-                                  href={`https://wa.me/${m.contactPhone.replace(/^0/, "62")}?text=Halo%20${encodeURIComponent(
-                                    m.mitraFullName,
-                                  )}%2C%20terima%20kasih%20telah%20mengajukan%20minat%20investasi%20untuk%20${encodeURIComponent(
-                                    m.umkmName,
-                                  )}%20melalui%20Lapak%20UMKM%20Desa%20Klepu.`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  <Phone className="size-3.5" /> WhatsApp
-                                </a>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setEditingMinat(m);
+                                  setIsMinatFormOpen(true);
+                                }}
+                                className="h-8 gap-1 text-xs"
+                              >
+                                <Edit3 className="size-3.5" /> Edit
                               </Button>
+                              <Button
+                                variant="destructive"
+                                size="sm"
+                                disabled={isUpdatingStatus === m.id}
+                                onClick={() => handleDeleteMinat(m.id, m.mitraFullName, m.umkmName)}
+                                className="size-8 p-0"
+                                title="Hapus data minat"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </Button>
+                              <AdminContactActions
+                                phone={m.contactPhone}
+                                email={m.email}
+                                preferredContacts={m.preferredContacts}
+                                whatsappMessage={`Halo ${m.mitraFullName}, terima kasih telah mengajukan minat kerjasama untuk ${m.umkmName} melalui Lapak UMKM Desa Klepu.`}
+                              />
                             </div>
                           </td>
                         </tr>
@@ -783,111 +877,14 @@ function AdminDashboardPage() {
                             </select>
                           </td>
                           <td className="px-4 py-3.5 text-right">
-                            <Button asChild variant="clay" size="sm" className="h-8 gap-1 text-xs">
-                              <a
-                                href={`https://wa.me/${w.phone.replace(/\D/g, "").replace(/^0/, "62")}?text=${encodeURIComponent(
-                                  `Halo ${w.fullName}, terima kasih telah mengajukan permintaan grosir melalui Lapak UMKM Desa Klepu.`,
-                                )}`}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                <Phone className="size-3.5" /> WhatsApp
-                              </a>
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* TAB 3: DATA MITRA */}
-          {activeTab === "mitra" && (
-            <div className="space-y-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="relative flex-1 sm:max-w-xs">
-                  <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    type="text"
-                    placeholder="Cari nama / username / PT..."
-                    value={searchMitra}
-                    onChange={(e) => setSearchMitra(e.target.value)}
-                    className="pl-9"
-                  />
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Filter className="size-4 text-muted-foreground" />
-                  <select
-                    value={filterMitraType}
-                    onChange={(e) => setFilterMitraType(e.target.value)}
-                    className="rounded-xl border border-input bg-background px-3 py-2 text-xs font-medium"
-                  >
-                    <option value="all">Semua Tipe Mitra</option>
-                    <option value="personal">Personal / Perorangan</option>
-                    <option value="organisasi">Organisasi / Komunitas</option>
-                    <option value="persero">Persero / PT / CV</option>
-                  </select>
-                </div>
-              </div>
-
-              {filteredMitras.length === 0 ? (
-                <div className="rounded-3xl border border-border/80 bg-card p-12 text-center text-sm text-muted-foreground shadow-clay">
-                  Belum ada mitra yang terdaftar.
-                </div>
-              ) : (
-                <div className="overflow-x-auto rounded-3xl border border-border/80 bg-card shadow-clay">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-border/80 bg-muted/40 font-bold uppercase tracking-wider text-muted-foreground">
-                      <tr>
-                        <th className="px-4 py-3">Mitra</th>
-                        <th className="px-4 py-3">Tipe</th>
-                        <th className="px-4 py-3">Organisasi / Perusahaan</th>
-                        <th className="px-4 py-3">Kontak WhatsApp</th>
-                        <th className="px-4 py-3">Alamat / Asal</th>
-                        <th className="px-4 py-3 text-center">Total Minat</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/60">
-                      {filteredMitras.map((u) => (
-                        <tr key={u.id} className="hover:bg-muted/20">
-                          <td className="px-4 py-3.5">
-                            <div className="font-semibold text-foreground">{u.fullName}</div>
-                            <div className="text-[11px] text-muted-foreground">@{u.username}</div>
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-bold uppercase text-primary">
-                              {u.mitraType}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3.5">
-                            {u.organizationName ? (
-                              <div>
-                                <div className="font-semibold text-foreground">{u.organizationName}</div>
-                                {u.organizationPosition && (
-                                  <div className="text-[11px] text-muted-foreground">{u.organizationPosition}</div>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-muted-foreground">-</span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <a
-                              href={`https://wa.me/${u.phone.replace(/^0/, "62")}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
-                            >
-                              <Phone className="size-3" /> {u.phone}
-                            </a>
-                          </td>
-                          <td className="px-4 py-3.5 text-foreground/80">{u.address || "-"}</td>
-                          <td className="px-4 py-3.5 text-center font-bold text-foreground">
-                            {u.totalMinat}
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              <AdminContactActions
+                                phone={w.phone}
+                                email={w.email}
+                                preferredContacts={w.preferredContacts}
+                                whatsappMessage={`Halo ${w.fullName}, terima kasih telah mengajukan permintaan grosir melalui Lapak UMKM Desa Klepu.`}
+                              />
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1075,6 +1072,18 @@ function AdminDashboardPage() {
         minat={selectedMinat}
         onUpdateStatus={handleSaveMinatNotes}
         isUpdating={!!isUpdatingStatus}
+      />
+
+      <AdminMinatFormDialog
+        isOpen={isMinatFormOpen}
+        onClose={() => {
+          setIsMinatFormOpen(false);
+          setEditingMinat(null);
+        }}
+        minat={editingMinat}
+        umkmList={umkms}
+        onSubmit={handleSaveMinatForm}
+        isSaving={isSavingMinat}
       />
 
       <SiteFooter />

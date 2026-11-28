@@ -16,7 +16,6 @@ import {
   type UmkmAssessmentCriteria,
 } from "@/lib/umkm-scoring";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/lib/auth-context";
 import { createUploadTargetServerFn } from "@/lib/upload.functions";
 import {
   AlertCircle,
@@ -84,8 +83,18 @@ export function buildWhatsAppLink(val: string, productName?: string, umkmName?: 
   return `https://api.whatsapp.com/send?phone=+${normalized}&text=${encodeURIComponent(text)}`;
 }
 
+export interface AdminUmkmStats {
+  wholesaleTotal: number;
+  wholesaleDone: number;
+  minatTotal: number;
+  minatApprovedOrDone: number;
+  investedNominal: number;
+  totalEstimatedNominal: number;
+}
+
 export interface AdminUmkmEditorProps {
   umkm: Partial<Umkm> | null;
+  umkmStats?: AdminUmkmStats | undefined;
   onBack?: () => void;
   onClose?: () => void;
   onSave: (data: Partial<Umkm>) => Promise<void>;
@@ -102,13 +111,13 @@ export function AdminUmkmEditor({
   onClose,
   onBack,
   umkm,
+  umkmStats,
   onSave,
   isSaving,
   error,
 }: AdminUmkmEditorProps) {
   const handleBack = onBack || onClose || (() => {});
   const isEditing = !!umkm?.id;
-  const { token } = useAuth();
   const [activeTab, setActiveTab] = React.useState<string>("profil");
 
   // Tab 1: Profil Dasar & Media
@@ -126,16 +135,12 @@ export function AdminUmkmEditor({
   const [isUploadingImage, setIsUploadingImage] = React.useState(false);
   const [isUploadingAdditional, setIsUploadingAdditional] = React.useState(false);
   const [imageUploadError, setImageUploadError] = React.useState<string | null>(null);
-  const [showManualImageUrl, setShowManualImageUrl] = React.useState(false);
 
   // Video state
   const [isUploadingVideo, setIsUploadingVideo] = React.useState(false);
   const [videoUploadError, setVideoUploadError] = React.useState<string | null>(null);
   const [newVideoFile, setNewVideoFile] = React.useState<File | null>(null);
   const [newPosterFile, setNewPosterFile] = React.useState<File | null>(null);
-  const [newVideoUrl, setNewVideoUrl] = React.useState("");
-  const [newPosterUrl, setNewPosterUrl] = React.useState("");
-  const [showManualVideoUrl, setShowManualVideoUrl] = React.useState(false);
 
   // WhatsApp & Maps
   const [whatsappPhone, setWhatsappPhone] = React.useState("");
@@ -230,10 +235,6 @@ export function AdminUmkmEditor({
       setVideoUploadError(null);
       setNewVideoFile(null);
       setNewPosterFile(null);
-      setNewVideoUrl("");
-      setNewPosterUrl("");
-      setShowManualImageUrl(false);
-      setShowManualVideoUrl(false);
 
       // Extract operations
       const ops = umkm.operations || [];
@@ -324,10 +325,6 @@ export function AdminUmkmEditor({
       setVideoUploadError(null);
       setNewVideoFile(null);
       setNewPosterFile(null);
-      setNewVideoUrl("");
-      setNewPosterUrl("");
-      setShowManualImageUrl(false);
-      setShowManualVideoUrl(false);
 
       setRawMaterialNote("");
       setOwnedMachines("");
@@ -384,7 +381,6 @@ export function AdminUmkmEditor({
     const res = await createUploadTargetServerFn({
       data: {
         kind: "umkm-media",
-        token: token ?? "",
         contentType: file.type,
         size: file.size,
         prefix: `${prefix}-${cleanSlug}`,
@@ -458,15 +454,19 @@ export function AdminUmkmEditor({
       setIsUploadingVideo(true);
       setVideoUploadError(null);
 
-      let videoSrc = newVideoUrl.trim();
-      let posterSrc = newPosterUrl.trim();
-
-      if (newVideoFile) {
-        if (newVideoFile.size > 50 * 1024 * 1024) {
-          throw new Error("Ukuran video melebihi batas 50MB. Harap kompres terlebih dahulu.");
-        }
-        videoSrc = await uploadToStorage(newVideoFile, "video");
+      if (!newVideoFile) {
+        const msg = "Pilih berkas video terlebih dahulu.";
+        setVideoUploadError(msg);
+        toast.error(msg);
+        return;
       }
+
+      if (newVideoFile.size > 50 * 1024 * 1024) {
+        throw new Error("Ukuran video melebihi batas 50MB. Harap kompres terlebih dahulu.");
+      }
+
+      const videoSrc = await uploadToStorage(newVideoFile, "video");
+      let posterSrc = image || "/assets/produk.webp";
 
       if (newPosterFile) {
         if (newPosterFile.size > 10 * 1024 * 1024) {
@@ -475,24 +475,10 @@ export function AdminUmkmEditor({
         posterSrc = await uploadToStorage(newPosterFile, "poster");
       }
 
-      if (!videoSrc) {
-        const msg = "Pilih file video atau isi URL video terlebih dahulu.";
-        setVideoUploadError(msg);
-        toast.error(msg);
-        return;
-      }
-
-      if (!posterSrc) {
-        posterSrc = image || "/assets/produk.webp";
-      }
-
       setVideos((prev) => [...prev, { src: videoSrc, poster: posterSrc }]);
       setNewVideoFile(null);
       setNewPosterFile(null);
-      setNewVideoUrl("");
-      setNewPosterUrl("");
-      setShowManualVideoUrl(false);
-      toast.success("Video profil berhasil ditambahkan ke galeri!");
+      toast.success("Video profil berhasil ditambahkan!");
     } catch (err: any) {
       const msg = err.message || "Gagal mengunggah video";
       setVideoUploadError(msg);
@@ -746,6 +732,58 @@ export function AdminUmkmEditor({
         </div>
       </div>
 
+      {isEditing && umkmStats && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
+              <span>Pesanan Grosir Masuk</span>
+              <ShoppingBag className="size-4 text-primary" />
+            </div>
+            <p className="mt-2 font-display text-2xl font-extrabold text-foreground">
+              {umkmStats.wholesaleTotal} <span className="text-xs font-semibold text-muted-foreground">pesanan</span>
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              {umkmStats.wholesaleDone} pesanan selesai
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
+              <span>Minat & Kontrak Kerjasama</span>
+              <PackageCheck className="size-4 text-primary" />
+            </div>
+            <p className="mt-2 font-display text-2xl font-extrabold text-foreground">
+              {umkmStats.minatTotal} <span className="text-xs font-semibold text-muted-foreground">pengajuan</span>
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              {umkmStats.minatApprovedOrDone} disetujui / selesai
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-bold text-primary">
+              <span>Dana Investasi Terealisasi</span>
+              <Wallet className="size-4 text-primary" />
+            </div>
+            <p className="mt-2 font-display text-xl font-extrabold text-primary">
+              {new Intl.NumberFormat("id-ID", {
+                style: "currency",
+                currency: "IDR",
+                maximumFractionDigits: 0,
+              }).format(umkmStats.investedNominal)}
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Total estimasi semua pengajuan:{" "}
+              {new Intl.NumberFormat("id-ID", {
+                style: "currency",
+                currency: "IDR",
+                maximumFractionDigits: 0,
+              }).format(umkmStats.totalEstimatedNominal)}
+            </p>
+          </div>
+        </div>
+      )}
+
       {error && (
         <div className="flex items-center gap-2 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs font-semibold text-destructive">
           <AlertCircle className="size-4 shrink-0" />
@@ -788,7 +826,7 @@ export function AdminUmkmEditor({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="u-slug" className="text-xs font-bold">Slug URL (Otomatis jika kosong)</Label>
+                  <Label htmlFor="u-slug" className="text-xs font-bold">Tautan Singkat Halaman (Otomatis jika kosong)</Label>
                   <Input
                     id="u-slug"
                     value={slug}
@@ -1075,91 +1113,43 @@ export function AdminUmkmEditor({
                   <div className="grid size-7 place-items-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                     <MessageCircle className="size-4" />
                   </div>
-                  <div>
-                    <h3 className="text-xs font-bold text-foreground">Kontak WhatsApp & Lokasi Usaha</h3>
-                    <p className="text-[11px] text-muted-foreground">
-                      Tautan chat otomatis dibuat oleh sistem dari nomor yang Anda masukkan.
-                    </p>
-                  </div>
+                  <h3 className="text-xs font-bold text-foreground">Kontak WhatsApp & Lokasi</h3>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <Label htmlFor="u-wa-phone" className="text-xs font-bold flex items-center gap-1.5">
-                      <span>Nomor WhatsApp Pengelola</span>
-                      <span className="text-[10px] text-muted-foreground font-normal">(Tanpa link)</span>
+                    <Label htmlFor="u-wa-phone" className="text-xs font-bold">
+                      Nomor WhatsApp
                     </Label>
-                    <div className="relative">
-                      <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-muted-foreground text-xs font-semibold">
-                        🇮🇩 +62 / 08
-                      </div>
-                      <Input
-                        id="u-wa-phone"
-                        value={whatsappPhone}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          if (val.includes("http") || val.includes("wa.me") || val.includes("whatsapp")) {
-                            setWhatsappPhone(extractWhatsAppNumber(val));
-                          } else {
-                            setWhatsappPhone(val);
-                          }
-                        }}
-                        placeholder="Contoh: 081216022043"
-                        className="pl-24 font-mono text-xs"
-                      />
-                    </div>
+                    <Input
+                      id="u-wa-phone"
+                      value={whatsappPhone}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val.includes("http") || val.includes("wa.me") || val.includes("whatsapp")) {
+                          setWhatsappPhone(extractWhatsAppNumber(val));
+                        } else {
+                          setWhatsappPhone(val);
+                        }
+                      }}
+                      placeholder="081234567890"
+                      className="font-mono text-xs"
+                    />
                   </div>
 
                   <div className="space-y-1.5">
                     <Label htmlFor="u-maps" className="text-xs font-bold flex items-center gap-1.5">
                       <MapPin className="size-3.5 text-primary" />
-                      <span>Link Google Maps Lokasi</span>
+                      <span>Alamat Google Maps (Opsional)</span>
                     </Label>
                     <Input
                       id="u-maps"
                       value={mapsUrl}
                       onChange={(e) => setMapsUrl(e.target.value)}
-                      placeholder="https://maps.app.goo.gl/... atau https://maps.google.com/..."
-                      className="font-mono text-xs"
+                      placeholder="Tempel link Google Maps di sini jika ada (opsional)"
+                      className="text-xs"
                     />
                   </div>
-                </div>
-
-                {/* Petunjuk Format WhatsApp */}
-                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs space-y-1.5">
-                  <p className="text-[11px] leading-relaxed text-muted-foreground">
-                    💡 <strong>Format Nomor:</strong> Masukkan nomor WA pengelola saja (misal:{" "}
-                    <code className="rounded bg-background px-1 py-0.5 font-mono text-[11px] font-bold text-foreground">
-                      081216022043
-                    </code>{" "}
-                    atau{" "}
-                    <code className="rounded bg-background px-1 py-0.5 font-mono text-[11px] font-bold text-foreground">
-                      6281216022043
-                    </code>
-                    ). Sistem otomatis memformat menjadi tautan resmi WhatsApp chat (
-                    <code className="text-[10px] text-primary">api.whatsapp.com/send?phone=+62...</code>) saat data disimpan.
-                  </p>
-
-                  {whatsappPhone.trim() && (
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background/80 px-2.5 py-1.5 border border-border/60">
-                      <div className="flex items-center gap-1.5 overflow-hidden text-[11px]">
-                        <span className="font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
-                          Pratinjau link WA tersimpan:
-                        </span>
-                        <span className="font-mono text-muted-foreground truncate" title={buildWhatsAppLink(whatsappPhone, product || name)}>
-                          {buildWhatsAppLink(whatsappPhone, product || name)}
-                        </span>
-                      </div>
-                      <a
-                        href={buildWhatsAppLink(whatsappPhone, product || name)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline shrink-0"
-                      >
-                        <ExternalLink className="size-3" /> Tes Chat WA
-                      </a>
-                    </div>
-                  )}
                 </div>
               </div>
 
@@ -1189,14 +1179,11 @@ export function AdminUmkmEditor({
                         className="size-16 sm:size-20 shrink-0 rounded-lg object-cover border border-border"
                       />
                       <div className="min-w-0">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
-                          <CheckCircle2 className="size-3" /> Foto Aktif Tersimpan
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                          <CheckCircle2 className="size-3.5" /> Foto Produk Tersimpan
                         </span>
-                        <p className="mt-1 font-mono text-[11px] text-muted-foreground truncate" title={image}>
-                          {image.split("/").pop()}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground truncate" title={image}>
-                          {image}
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Foto ini yang aktif muncul sebagai foto utama produk.
                         </p>
                       </div>
                     </div>
@@ -1213,58 +1200,32 @@ export function AdminUmkmEditor({
                 ) : (
                   <div className="rounded-xl border border-dashed border-border/80 bg-background/50 p-4 text-center text-xs text-muted-foreground">
                     <p className="font-semibold text-foreground">Belum ada foto produk utama.</p>
-                    <p className="text-[11px] mt-0.5">Unggah foto di bawah untuk menampilkan gambar produk resmi.</p>
                   </div>
                 )}
 
                 {/* Form Upload Foto Utama */}
                 <div className="space-y-2 pt-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="relative inline-flex items-center gap-2 cursor-pointer rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/20 px-3.5 py-2 text-xs font-bold text-primary transition-colors">
-                      {isUploadingImage ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Upload className="size-4" />
-                      )}
-                      <span>{isUploadingImage ? "Mengunggah Foto..." : "Upload Foto Produk (Maks 10MB)"}</span>
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/avif"
-                        disabled={isUploadingImage}
-                        className="sr-only"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            await handleUploadMainPhoto(file);
-                            e.target.value = "";
-                          }
-                        }}
-                      />
-                    </label>
-
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setShowManualImageUrl(!showManualImageUrl)}
-                      className="text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      {showManualImageUrl ? "Tutup URL Manual" : "Atau masukkan URL gambar langsung"}
-                    </Button>
-                  </div>
-
-                  {showManualImageUrl && (
-                    <div className="mt-2 space-y-1">
-                      <Label htmlFor="u-manual-img" className="text-[11px] font-semibold">URL Foto Produk</Label>
-                      <Input
-                        id="u-manual-img"
-                        value={image}
-                        onChange={(e) => setImage(e.target.value)}
-                        placeholder="https://... atau /assets/produk.webp"
-                        className="font-mono text-xs"
-                      />
-                    </div>
-                  )}
+                  <label className="relative inline-flex items-center gap-2 cursor-pointer rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/20 px-4 py-2 text-xs font-bold text-primary transition-colors">
+                    {isUploadingImage ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Upload className="size-4" />
+                    )}
+                    <span>{isUploadingImage ? "Mengunggah..." : image ? "Ganti Foto" : "Upload Foto"}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/avif"
+                      disabled={isUploadingImage}
+                      className="sr-only"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          await handleUploadMainPhoto(file);
+                          e.target.value = "";
+                        }
+                      }}
+                    />
+                  </label>
 
                   {imageUploadError && (
                     <p className="text-xs text-destructive font-semibold flex items-center gap-1">
@@ -1282,12 +1243,7 @@ export function AdminUmkmEditor({
                     <div className="grid size-7 place-items-center rounded-lg bg-primary/10 text-primary">
                       <ImageIcon className="size-4" />
                     </div>
-                    <div>
-                      <h3 className="text-xs font-bold text-foreground">Galeri Foto Tambahan Usaha</h3>
-                      <p className="text-[11px] text-muted-foreground">
-                        Dokumentasi foto produk dari berbagai sudut atau kegiatan produksi.
-                      </p>
-                    </div>
+                    <h3 className="text-xs font-bold text-foreground">Foto Tambahan</h3>
                   </div>
                   <span className="text-xs font-bold text-muted-foreground">
                     {photos.length} foto
@@ -1323,8 +1279,8 @@ export function AdminUmkmEditor({
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[11px] text-muted-foreground italic">
-                    Belum ada foto tambahan. Tambahkan foto galeri di bawah jika diperlukan.
+                  <p className="text-xs text-muted-foreground italic">
+                    Belum ada foto tambahan.
                   </p>
                 )}
 
@@ -1336,7 +1292,7 @@ export function AdminUmkmEditor({
                     ) : (
                       <Plus className="size-4 text-primary" />
                     )}
-                    <span>{isUploadingAdditional ? "Mengunggah Galeri..." : "+ Upload Foto Tambahan (Bisa Banyak)"}</span>
+                    <span>{isUploadingAdditional ? "Mengunggah..." : "+ Upload Foto"}</span>
                     <input
                       type="file"
                       multiple
@@ -1361,12 +1317,7 @@ export function AdminUmkmEditor({
                     <div className="grid size-7 place-items-center rounded-lg bg-primary/10 text-primary">
                       <Film className="size-4" />
                     </div>
-                    <div>
-                      <h3 className="text-xs font-bold text-foreground">Video Dokumentasi Usaha & Produk</h3>
-                      <p className="text-[11px] text-muted-foreground">
-                        Video profil atau proses produksi yang ditampilkan pada tab galeri detail UMKM.
-                      </p>
-                    </div>
+                    <h3 className="text-xs font-bold text-foreground">Video Dokumentasi</h3>
                   </div>
                   <span className="text-xs font-bold text-muted-foreground">
                     {videos.length} video
@@ -1399,10 +1350,7 @@ export function AdminUmkmEditor({
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold text-foreground truncate">Video #{idx + 1}</p>
-                          <p className="font-mono text-[10px] text-muted-foreground truncate" title={vid.src}>
-                            {vid.src.split("/").pop()}
-                          </p>
+                          <p className="text-xs font-bold text-foreground">Video Profil #{idx + 1}</p>
                           <a
                             href={vid.src}
                             target="_blank"
@@ -1427,8 +1375,8 @@ export function AdminUmkmEditor({
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[11px] text-muted-foreground italic">
-                    Belum ada video dokumentasi untuk UMKM ini.
+                  <p className="text-xs text-muted-foreground italic">
+                    Belum ada video.
                   </p>
                 )}
 
@@ -1476,35 +1424,23 @@ export function AdminUmkmEditor({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        disabled={isUploadingVideo || (!newVideoFile && !newVideoUrl.trim())}
-                        onClick={handleUploadAndAddVideo}
-                        size="sm"
-                        className="h-8 gap-1.5 text-xs font-bold"
-                      >
-                        {isUploadingVideo ? (
-                          <>
-                            <Loader2 className="size-3.5 animate-spin" /> Mengunggah Video...
-                          </>
-                        ) : (
-                          <>
-                            <Plus className="size-3.5" /> Upload & Tambahkan Video
-                          </>
-                        )}
-                      </Button>
-
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setShowManualVideoUrl(!showManualVideoUrl)}
-                        className="h-8 text-xs text-muted-foreground hover:text-foreground"
-                      >
-                        {showManualVideoUrl ? "Tutup URL Video Manual" : "Atau input URL video"}
-                      </Button>
-                    </div>
+                    <Button
+                      type="button"
+                      disabled={isUploadingVideo || !newVideoFile}
+                      onClick={handleUploadAndAddVideo}
+                      size="sm"
+                      className="h-8 gap-1.5 text-xs font-bold"
+                    >
+                      {isUploadingVideo ? (
+                        <>
+                          <Loader2 className="size-3.5 animate-spin" /> Mengunggah...
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="size-3.5" /> Upload Video
+                        </>
+                      )}
+                    </Button>
 
                     {videoUploadError && (
                       <p className="text-xs text-destructive font-semibold flex items-center gap-1">
@@ -1513,29 +1449,6 @@ export function AdminUmkmEditor({
                       </p>
                     )}
                   </div>
-
-                  {showManualVideoUrl && (
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 pt-2 border-t border-border/40">
-                      <div className="space-y-1">
-                        <Label className="text-[11px] font-semibold">URL Video Langsung</Label>
-                        <Input
-                          value={newVideoUrl}
-                          onChange={(e) => setNewVideoUrl(e.target.value)}
-                          placeholder="https://.../video.mp4"
-                          className="font-mono text-xs h-8"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] font-semibold">URL Poster Langsung</Label>
-                        <Input
-                          value={newPosterUrl}
-                          onChange={(e) => setNewPosterUrl(e.target.value)}
-                          placeholder="https://.../poster.jpg"
-                          className="font-mono text-xs h-8"
-                        />
-                      </div>
-                    </div>
-                  )}
                 </div>
               </div>
             </TabsContent>
