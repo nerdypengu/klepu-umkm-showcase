@@ -59,7 +59,7 @@ function HomePage() {
                 Dukung usaha desa, <Highlight>tumbuh bersama</Highlight> Klepu.
               </h1>
               <p className="mt-5 max-w-lg text-lg leading-relaxed text-muted-foreground">
-                Kopi liberika, herbal kelor-secang, keripik tempe, anyaman. Tujuh UMKM Desa Klepu sudah berjalan dan terbuka untuk mitra. Pelajari profilnya, lalu <Highlight>hubungi pengelolanya langsung</Highlight>.
+                Kopi liberika, herbal kelor-secang, keripik tempe, anyaman. {umkmList.length} UMKM Desa Klepu sudah berjalan dan terbuka untuk mitra. Pelajari profilnya, lalu <Highlight>hubungi pengelolanya langsung</Highlight>.
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <Button asChild variant="clay" size="lg"><Link to="/" hash="umkm">Jelajahi UMKM <ArrowRight /></Link></Button>
@@ -67,7 +67,7 @@ function HomePage() {
               </div>
               <div className="mt-9 grid max-w-xl grid-cols-2 gap-4 sm:grid-cols-3">
                 {[
-                  ["7", "UMKM aktif"],
+                  [String(umkmList.length), "UMKM aktif"],
                   ["3", "Kelompok pendukung"],
                   ["17", "Potensi desa"],
                 ].map(([value, label]) => (
@@ -135,7 +135,7 @@ function HomePage() {
 function HeroCarousel({ umkmList }: { umkmList: Umkm[] }) {
   const [active, setActive] = useState(0);
   const slides = useMemo(() => [
-    { image: heroImage, alt: "Ragam produk unggulan Desa Klepu", title: "Produk Desa Klepu", note: "Tujuh UMKM aktif" },
+    { image: heroImage, alt: "Ragam produk unggulan Desa Klepu", title: "Produk Desa Klepu", note: `${umkmList.length} UMKM aktif` },
     ...umkmList
       .filter((item, index, all) => all.findIndex((other) => other.image === item.image) === index && item.image !== heroImage)
       .map((item) => ({ image: item.image, alt: item.imageAlt, title: item.name, note: item.price ? `Harga ${item.price}` : `Kebutuhan modal ${item.investment}` })),
