@@ -26,9 +26,9 @@ export interface UploadTarget {
 }
 
 // Issues a one-time signed upload URL. The browser key can no longer write to storage,
-// so the server checks who is asking (admin for media, any signed-in mitra for proposals) first.
+// so the server checks admin access for UMKM media, and allows validated guest proposal uploads.
 export const createUploadTargetServerFn = createServerFn({ method: "POST" })
-  .validator((data: { kind: UploadKind; token: string; contentType: string; size: number; prefix?: string }) => data)
+  .validator((data: { kind: UploadKind; contentType: string; size: number; prefix?: string }) => data)
   .handler(async ({ data }): Promise<{ success: boolean; target?: UploadTarget; error?: string }> => {
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -51,16 +51,16 @@ export const createUploadTargetServerFn = createServerFn({ method: "POST" })
       let path: string;
 
       if (data.kind === "umkm-media") {
-        const { error } = await callRpc("verify_admin_session", { p_token: data.token });
+        const { getAdminSessionToken } = await import("@/lib/admin-session.server");
+        const adminToken = getAdminSessionToken() ?? "";
+        const { error } = await callRpc("verify_admin_session", { p_token: adminToken });
         if (error) return { success: false, error: "Akses ditolak." };
         bucket = "umkm-media";
         const prefix = (data.prefix ?? "media").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40) || "media";
         path = `${prefix}-${Date.now()}-${random}.${ext}`;
       } else {
-        const { data: userId, error } = await callRpc("verify_user_session", { p_token: data.token });
-        if (error || typeof userId !== "string") return { success: false, error: "Sesi tidak valid. Silakan masuk kembali." };
         bucket = "investment-proposals";
-        path = `${userId}/${Date.now()}-${random}.${ext}`;
+        path = `guest/${Date.now()}-${random}.${ext}`;
       }
 
       const { data: signed, error: signError } = await supabaseAdmin.storage.from(bucket).createSignedUploadUrl(path);

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { AlertCircle, ArrowRight, CheckCircle2, Plus, X } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, MessageCircle, Plus, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -12,6 +12,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ContactPreferencePicker } from "@/components/contact-preference-picker";
+import {
+  buildCustomWaUrl,
+  formatIndonesianPhoneDisplay,
+  formatRefCode,
+  isValidIndonesianPhone,
+  type ContactMethod,
+} from "@/lib/contact-utils";
 import type { Umkm } from "@/lib/umkm-data";
 import { submitWholesaleRequestServerFn } from "@/lib/wholesale.functions";
 import { cn } from "@/lib/utils";
@@ -46,7 +54,9 @@ export function WholesaleRequestDialog({
   const [organizationName, setOrganizationName] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [email, setEmail] = React.useState("");
+  const [preferredContacts, setPreferredContacts] = React.useState<ContactMethod[]>(["whatsapp"]);
   const [notes, setNotes] = React.useState("");
+  const [honeypot, setHoneypot] = React.useState("");
   const [items, setItems] = React.useState<ItemRow[]>([
     {
       key: 0,
@@ -56,10 +66,12 @@ export function WholesaleRequestDialog({
     },
   ]);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [submittedId, setSubmittedId] = React.useState<string | null>(null);
   const [isSuccess, setIsSuccess] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   const nextKey = React.useRef(1);
+  const emailRequired = preferredContacts.includes("email");
 
   const updateItem = (key: number, patch: Partial<ItemRow>) =>
     setItems((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
@@ -69,6 +81,37 @@ export function WholesaleRequestDialog({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    // Silent honeypot discard for automated bots
+    if (honeypot.trim().length > 0) {
+      setIsSuccess(true);
+      return;
+    }
+
+    if (fullName.trim().length < 2) {
+      setError("Harap isi nama lengkap Anda.");
+      return;
+    }
+
+    if (requesterType === "organisasi" && !organizationName.trim()) {
+      setError("Harap isi nama toko / warung / instansi.");
+      return;
+    }
+
+    if (!isValidIndonesianPhone(phone)) {
+      setError("Nomor HP / WhatsApp harus diawali 08 atau 628 (10–13 digit).");
+      return;
+    }
+
+    if (preferredContacts.length === 0) {
+      setError("Pilih minimal satu cara komunikasi.");
+      return;
+    }
+
+    if (emailRequired && !email.trim()) {
+      setError("Harap isi alamat email karena Anda memilih dihubungi lewat Email.");
+      return;
+    }
 
     const filled = items.filter((row) => row.umkmId);
     if (filled.length === 0) {
@@ -88,6 +131,7 @@ export function WholesaleRequestDialog({
         organizationName: requesterType === "organisasi" ? organizationName.trim() : null,
         phone: phone.trim(),
         email: email.trim() || null,
+        preferredContacts,
         notes: notes.trim() || null,
         items: filled.map((row) => {
           const umkm = umkmList.find((item) => item.id === row.umkmId);
@@ -103,6 +147,7 @@ export function WholesaleRequestDialog({
     setIsSubmitting(false);
 
     if (res.success) {
+      setSubmittedId(res.id ?? null);
       setIsSuccess(true);
     } else {
       setError(res.error || "Gagal mengirim permintaan grosir.");
@@ -113,11 +158,15 @@ export function WholesaleRequestDialog({
     setOpen(value);
     if (!value && isSuccess) {
       setIsSuccess(false);
+      setSubmittedId(null);
+      setError(null);
       setFullName("");
       setOrganizationName("");
       setPhone("");
       setEmail("");
+      setPreferredContacts(["whatsapp"]);
       setNotes("");
+      setHoneypot("");
       setItems([
         {
           key: nextKey.current++,
@@ -129,12 +178,19 @@ export function WholesaleRequestDialog({
     }
   };
 
+  const refCode = formatRefCode(submittedId);
+  const firstSelectedUmkm = umkmList.find((u) => items.some((row) => row.umkmId === u.id) && u.whatsapp);
+  const waConfirmUrl = buildCustomWaUrl(
+    firstSelectedUmkm?.whatsapp,
+    `Halo Admin Lapak UMKM Klepu, saya ${fullName.trim() || "Pembeli"}. Saya baru saja mengirim pesanan kulakan/grosir${refCode ? ` (${refCode})` : ""}.`,
+  );
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         {trigger || (
           <Button variant="clay" size="lg">
-            Ajukan Permintaan Grosir <ArrowRight className="size-4" />
+            Pesan Kulakan / Grosir <ArrowRight className="size-4" />
           </Button>
         )}
       </DialogTrigger>
@@ -145,12 +201,25 @@ export function WholesaleRequestDialog({
             <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
               <CheckCircle2 className="size-7" />
             </span>
-            <DialogTitle className="font-display text-2xl font-bold">Permintaan Anda sudah kami terima</DialogTitle>
+            <DialogTitle className="font-display text-2xl font-bold">Pesanan Anda Sudah Kami Terima</DialogTitle>
+            {refCode && (
+              <p className="mt-2 inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+                Kode Pesanan: {refCode}
+              </p>
+            )}
             <DialogDescription className="mt-2 text-sm text-muted-foreground">
-              Terima kasih. Kami akan segera menghubungi Anda.
+              Terima kasih. Pengelola UMKM atau pengurus desa akan segera menghubungi Anda sesuai pilihan kontak
+              untuk konfirmasi stok dan pengiriman.
             </DialogDescription>
-            <div className="mt-6">
-              <Button variant="clay" onClick={() => handleOpenChange(false)}>
+            <div className="mt-6 flex flex-col gap-2">
+              {waConfirmUrl && (
+                <Button asChild variant="clay" className="w-full font-bold">
+                  <a href={waConfirmUrl} target="_blank" rel="noreferrer">
+                    <MessageCircle className="size-4" /> Ingin respon lebih cepat? Konfirmasi via WhatsApp
+                  </a>
+                </Button>
+              )}
+              <Button variant={waConfirmUrl ? "outline" : "clay"} onClick={() => handleOpenChange(false)}>
                 Tutup
               </Button>
             </div>
@@ -158,9 +227,9 @@ export function WholesaleRequestDialog({
         ) : (
           <div>
             <DialogHeader className="text-left">
-              <DialogTitle className="font-display text-xl font-bold">Permintaan Grosir</DialogTitle>
+              <DialogTitle className="font-display text-xl font-bold">Formulir Pesanan Kulakan / Grosir</DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                Sebutkan produk dan jumlah yang dibutuhkan. Harga dan ketersediaan akan dikonfirmasi oleh pengelola.
+                Tuliskan produk dan jumlah yang Anda perlukan. Pengelola akan mengecek stok dan menghubungi Anda.
               </DialogDescription>
             </DialogHeader>
 
@@ -172,8 +241,21 @@ export function WholesaleRequestDialog({
             )}
 
             <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+              {/* Hidden honeypot input against spam bots */}
+              <div className="hidden" aria-hidden="true">
+                <label htmlFor="ws-website">Website</label>
+                <input
+                  id="ws-website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
+              </div>
+
               <div className="space-y-1.5">
-                <span className="text-xs font-semibold">Mengajukan sebagai *</span>
+                <span className="text-xs font-semibold">Pesan Sebagai *</span>
                 <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Jenis pemohon">
                   {(["personal", "organisasi"] as const).map((type) => (
                     <button
@@ -189,7 +271,7 @@ export function WholesaleRequestDialog({
                           : "border-input text-muted-foreground hover:bg-muted/40",
                       )}
                     >
-                      {type === "personal" ? "Perorangan" : "Organisasi / Usaha"}
+                      {type === "personal" ? "Perorangan / Pribadi" : "Toko / Warung / Usaha"}
                     </button>
                   ))}
                 </div>
@@ -203,6 +285,7 @@ export function WholesaleRequestDialog({
                   id="ws-name"
                   required
                   maxLength={120}
+                  placeholder="Nama Anda"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   className="rounded-xl text-xs"
@@ -212,13 +295,13 @@ export function WholesaleRequestDialog({
               {requesterType === "organisasi" && (
                 <div className="space-y-1.5">
                   <Label htmlFor="ws-org" className="text-xs font-semibold">
-                    Nama organisasi / toko *
+                    Nama toko / warung / instansi *
                   </Label>
                   <Input
                     id="ws-org"
                     required
                     maxLength={160}
-                    placeholder="misal: Toko Oleh-oleh Reog Ponorogo"
+                    placeholder="misal: Toko Oleh-oleh Barokah / Warung Bu Siti"
                     value={organizationName}
                     onChange={(e) => setOrganizationName(e.target.value)}
                     className="rounded-xl text-xs"
@@ -229,33 +312,38 @@ export function WholesaleRequestDialog({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="ws-phone" className="text-xs font-semibold">
-                    Nomor WhatsApp *
+                    Nomor HP / WhatsApp Aktif *
                   </Label>
                   <Input
                     id="ws-phone"
                     type="tel"
+                    inputMode="tel"
                     required
                     maxLength={40}
-                    placeholder="081234567890"
+                    placeholder="0812-3456-7890"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => setPhone(formatIndonesianPhoneDisplay(e.target.value))}
                     className="rounded-xl text-xs"
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="ws-email" className="text-xs font-semibold">
-                    Email
+                    {emailRequired ? "Email Aktif *" : "Email (Opsional)"}
                   </Label>
                   <Input
                     id="ws-email"
                     type="email"
+                    required={emailRequired}
                     maxLength={160}
+                    placeholder={emailRequired ? "nama@email.com" : "Boleh dikosongkan"}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="rounded-xl text-xs"
                   />
                 </div>
               </div>
+
+              <ContactPreferencePicker value={preferredContacts} onChange={setPreferredContacts} />
 
               <fieldset className="space-y-2">
                 <legend className="text-xs font-semibold">Produk yang dibutuhkan *</legend>
@@ -311,20 +399,20 @@ export function WholesaleRequestDialog({
                 ))}
                 {items.length < 30 && (
                   <Button type="button" variant="ghost" size="sm" onClick={addItem} className="gap-1.5 px-2 text-xs text-primary">
-                    <Plus className="size-3.5" /> Tambah produk
+                    <Plus className="size-3.5" /> + Tambah Produk Lain
                   </Button>
                 )}
               </fieldset>
 
               <div className="space-y-1.5">
                 <Label htmlFor="ws-notes" className="text-xs font-semibold">
-                  Catatan
+                  Alamat Kirim / Catatan Khusus
                 </Label>
                 <Textarea
                   id="ws-notes"
                   rows={3}
                   maxLength={1500}
-                  placeholder="Tujuan pengiriman, tenggat kebutuhan, atau pertanyaan lain"
+                  placeholder="Tuliskan kota/kecamatan pengiriman, perkiraan tanggal kebutuhan, atau catatan kemasan..."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   className="rounded-xl text-xs"
@@ -332,7 +420,7 @@ export function WholesaleRequestDialog({
               </div>
 
               <Button type="submit" variant="clay" disabled={isSubmitting} className="mt-2 w-full font-bold">
-                {isSubmitting ? "Mengirim..." : "Kirim Permintaan"}
+                {isSubmitting ? "Mengirim Pesanan..." : "Kirim Pesanan Sekarang"}
               </Button>
             </form>
           </div>

@@ -1,5 +1,4 @@
 import * as React from "react";
-import { Link } from "@tanstack/react-router";
 import {
   Dialog,
   DialogContent,
@@ -12,40 +11,56 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useAuth } from "@/lib/auth-context";
+import { ContactPreferencePicker } from "@/components/contact-preference-picker";
+import {
+  buildCustomWaUrl,
+  formatIndonesianPhoneDisplay,
+  formatRefCode,
+  isValidIndonesianPhone,
+  type ContactMethod,
+} from "@/lib/contact-utils";
 import { submitMinatServerFn } from "@/lib/minat.functions";
 import { createUploadTargetServerFn } from "@/lib/upload.functions";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowRight, CheckCircle2, AlertCircle, LogIn, Briefcase, FileUp, FileText, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { ArrowRight, CheckCircle2, AlertCircle, FileUp, FileText, MessageCircle, X } from "lucide-react";
 
 interface AjukanMinatDialogProps {
   umkmId: string;
   umkmName: string;
-  defaultNominal?: string;
+  umkmWhatsapp?: string | undefined;
+  defaultNominal?: string | undefined;
 }
 
-export function AjukanMinatDialog({ umkmId, umkmName }: AjukanMinatDialogProps) {
-  const { user, token, isLoggedIn } = useAuth();
+const mitraTypeOptions: ReadonlyArray<{ value: "personal" | "organisasi" | "persero"; label: string }> = [
+  { value: "personal", label: "Perorangan" },
+  { value: "organisasi", label: "Komunitas / CSR" },
+  { value: "persero", label: "Perusahaan / PT" },
+];
+
+export function AjukanMinatDialog({ umkmId, umkmName, umkmWhatsapp }: AjukanMinatDialogProps) {
   const [open, setOpen] = React.useState(false);
+  const [mitraType, setMitraType] = React.useState<"personal" | "organisasi" | "persero">("personal");
+  const [fullName, setFullName] = React.useState("");
+  const [organizationName, setOrganizationName] = React.useState("");
+  const [phone, setPhone] = React.useState("");
+  const [email, setEmail] = React.useState("");
+  const [preferredContacts, setPreferredContacts] = React.useState<ContactMethod[]>(["whatsapp"]);
   const [investmentType, setInvestmentType] = React.useState<
     "modal_kerja" | "pengadaan_alat" | "bagi_hasil" | "kemitraan_distribusi" | "lainnya"
   >("modal_kerja");
-  const [targetItem, setTargetItem] = React.useState<string>("");
-  const [nominal, setNominal] = React.useState<string>("");
-  const [notes, setNotes] = React.useState<string>("");
-  const [phone, setPhone] = React.useState<string>("");
+  const [targetItem, setTargetItem] = React.useState("");
+  const [nominal, setNominal] = React.useState("");
+  const [notes, setNotes] = React.useState("");
+  const [honeypot, setHoneypot] = React.useState("");
   const [proposalFile, setProposalFile] = React.useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [submittedId, setSubmittedId] = React.useState<string | null>(null);
   const [isSuccess, setIsSuccess] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
-
-  React.useEffect(() => {
-    if (user?.phone) {
-      setPhone(user.phone);
-    }
-  }, [user]);
+  const emailRequired = preferredContacts.includes("email");
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setError(null);
@@ -83,10 +98,36 @@ export function AjukanMinatDialog({ umkmId, umkmName }: AjukanMinatDialogProps) 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
     setError(null);
-    if (!token) {
-      setError("Sesi Anda telah berakhir. Silakan keluar lalu masuk kembali.");
+
+    // Silent honeypot discard for automated bots
+    if (honeypot.trim().length > 0) {
+      setIsSuccess(true);
+      return;
+    }
+
+    if (fullName.trim().length < 2) {
+      setError("Harap isi nama lengkap Anda.");
+      return;
+    }
+
+    if (mitraType !== "personal" && !organizationName.trim()) {
+      setError("Harap isi nama instansi / perusahaan / komunitas Anda.");
+      return;
+    }
+
+    if (!isValidIndonesianPhone(phone)) {
+      setError("Nomor HP / WhatsApp harus diawali 08 atau 628 (10–13 digit).");
+      return;
+    }
+
+    if (preferredContacts.length === 0) {
+      setError("Pilih minimal satu cara komunikasi.");
+      return;
+    }
+
+    if (emailRequired && !email.trim()) {
+      setError("Harap isi alamat email karena Anda memilih dihubungi lewat Email.");
       return;
     }
 
@@ -95,16 +136,10 @@ export function AjukanMinatDialog({ umkmId, umkmName }: AjukanMinatDialogProps) 
       return;
     }
 
-    if (!phone.trim()) {
-      setError("Harap cantumkan nomor WhatsApp yang aktif.");
-      return;
-    }
-
     setIsSubmitting(true);
     let uploadedUrl: string | null = null;
     let uploadedFilename: string | null = null;
 
-    // Upload proposal file if attached, through a signed URL issued by the server
     if (proposalFile) {
       const contentType =
         proposalFile.type ||
@@ -113,7 +148,7 @@ export function AjukanMinatDialog({ umkmId, umkmName }: AjukanMinatDialogProps) 
           : "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
 
       const target = await createUploadTargetServerFn({
-        data: { kind: "proposal", token: token ?? "", contentType, size: proposalFile.size },
+        data: { kind: "proposal", contentType, size: proposalFile.size },
       });
       if (!target.success || !target.target) {
         setIsSubmitting(false);
@@ -139,8 +174,12 @@ export function AjukanMinatDialog({ umkmId, umkmName }: AjukanMinatDialogProps) 
 
     const res = await submitMinatServerFn({
       data: {
-        token: token ?? "",
         umkmId,
+        fullName: fullName.trim(),
+        mitraType,
+        organizationName: mitraType !== "personal" ? organizationName.trim() : null,
+        email: email.trim() || null,
+        preferredContacts,
         investmentType,
         targetItem: targetItem.trim() || null,
         nominalInvestment: parsedNominal,
@@ -154,69 +193,73 @@ export function AjukanMinatDialog({ umkmId, umkmName }: AjukanMinatDialogProps) 
     setIsSubmitting(false);
 
     if (res.success) {
+      setSubmittedId(res.id ?? null);
       setIsSuccess(true);
     } else {
       setError(res.error || "Gagal mengirimkan minat investasi.");
     }
   };
 
-  const handleReset = () => {
-    setIsSuccess(false);
-    setError(null);
-    setTargetItem("");
-    setNotes("");
-    setNominal("");
-    setProposalFile(null);
-    setOpen(false);
+  const handleOpenChange = (value: boolean) => {
+    setOpen(value);
+    if (!value && isSuccess) {
+      setIsSuccess(false);
+      setSubmittedId(null);
+      setError(null);
+      setFullName("");
+      setOrganizationName("");
+      setPhone("");
+      setEmail("");
+      setPreferredContacts(["whatsapp"]);
+      setTargetItem("");
+      setNotes("");
+      setNominal("");
+      setHoneypot("");
+      setProposalFile(null);
+    }
   };
 
+  const refCode = formatRefCode(submittedId);
+  const waConfirmUrl = buildCustomWaUrl(
+    umkmWhatsapp,
+    `Halo Pengelola ${umkmName} / Admin Desa Klepu, saya ${fullName.trim() || "Calon Mitra"}. Saya baru saja mengirim formulir minat kerjasama${refCode ? ` (${refCode})` : ""}.`,
+  );
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button variant="clay" size="lg" className="w-full font-bold">
-          Nyatakan Minat Investasi <ArrowRight className="size-4" />
+          Berminat Kerjasama Usaha <ArrowRight className="size-4" />
         </Button>
       </DialogTrigger>
 
       <DialogContent className="max-h-[90vh] overflow-y-auto max-w-lg rounded-3xl sm:p-8">
-        {!isLoggedIn ? (
-          <div className="py-4 text-center">
-            <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
-              <Briefcase className="size-6" />
-            </span>
-            <DialogTitle className="font-display text-2xl font-bold">Masuk Sebagai Mitra</DialogTitle>
-            <DialogDescription className="mt-2 text-sm text-muted-foreground">
-              Untuk mengajukan minat investasi atau kerja sama resmi dengan <strong>{umkmName}</strong>, silakan masuk
-              ke akun mitra Anda terlebih dahulu.
-            </DialogDescription>
-
-            <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
-              <Button asChild variant="clay" size="default">
-                <Link to="/login" onClick={() => setOpen(false)}>
-                  <LogIn className="size-4" /> Masuk Akun
-                </Link>
-              </Button>
-              <Button asChild variant="outline" size="default">
-                <Link to="/register" onClick={() => setOpen(false)}>
-                  Daftar Mitra Baru
-                </Link>
-              </Button>
-            </div>
-          </div>
-        ) : isSuccess ? (
+        {isSuccess ? (
           <div className="py-6 text-center">
             <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-green-500/10 text-green-600">
               <CheckCircle2 className="size-7" />
             </span>
             <DialogTitle className="font-display text-2xl font-bold text-foreground">
-              Minat Investasi Berhasil Diajukan!
+              Rencana Kerjasama Berhasil Terkirim!
             </DialogTitle>
+            {refCode && (
+              <p className="mt-2 inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+                Kode Referensi: {refCode}
+              </p>
+            )}
             <DialogDescription className="mt-2 text-sm text-muted-foreground">
-              Proposal minat investasi Anda untuk <strong>{umkmName}</strong> telah tersimpan di sistem. Administrator
-              Desa Klepu dan pengelola UMKM akan meninjau dan menghubungi WhatsApp Anda untuk koordinasi lebih lanjut.
+              Pengajuan Anda untuk <strong>{umkmName}</strong> sudah kami simpan. Pengurus Desa Klepu akan meninjau
+              dan menghubungi Anda sesuai pilihan kontak yang Anda pilih.
             </DialogDescription>
-            <div className="mt-6">
-              <Button variant="clay" onClick={handleReset}>
+            <div className="mt-6 flex flex-col gap-2">
+              {waConfirmUrl && (
+                <Button asChild variant="clay" className="w-full font-bold">
+                  <a href={waConfirmUrl} target="_blank" rel="noreferrer">
+                    <MessageCircle className="size-4" /> Ingin respon lebih cepat? Konfirmasi via WhatsApp
+                  </a>
+                </Button>
+              )}
+              <Button variant={waConfirmUrl ? "outline" : "clay"} onClick={() => handleOpenChange(false)}>
                 Tutup
               </Button>
             </div>
@@ -225,11 +268,10 @@ export function AjukanMinatDialog({ umkmId, umkmName }: AjukanMinatDialogProps) 
           <div>
             <DialogHeader className="text-left">
               <DialogTitle className="font-display text-xl font-bold">
-                Ajukan Minat Investasi — {umkmName}
+                Ajukan Minat Kerjasama — {umkmName}
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                Mengajukan sebagai: <strong className="text-foreground">{user?.fullName}</strong> (
-                {user?.mitraType} {user?.organizationName ? `· ${user?.organizationName}` : ""})
+                Isi data singkat di bawah tanpa perlu membuat akun. Pengurus desa akan segera menghubungi Anda.
               </DialogDescription>
             </DialogHeader>
 
@@ -241,10 +283,120 @@ export function AjukanMinatDialog({ umkmId, umkmName }: AjukanMinatDialogProps) 
             )}
 
             <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+              {/* Hidden honeypot input against spam bots */}
+              <div className="hidden" aria-hidden="true">
+                <label htmlFor="minat-website">Website</label>
+                <input
+                  id="minat-website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
+              </div>
+
+              {/* Jenis Mitra */}
+              <div className="space-y-1.5">
+                <span className="text-xs font-semibold">Mengajukan Sebagai *</span>
+                <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Jenis mitra">
+                  {mitraTypeOptions.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={mitraType === opt.value}
+                      onClick={() => setMitraType(opt.value)}
+                      className={cn(
+                        "rounded-xl border px-2 py-2 text-xs font-semibold transition-colors",
+                        mitraType === opt.value
+                          ? "border-primary bg-primary/5 text-primary"
+                          : "border-input text-muted-foreground hover:bg-muted/40",
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Nama Lengkap */}
+              <div className="space-y-1.5">
+                <Label htmlFor="minat-fullname" className="text-xs font-semibold">
+                  Nama Lengkap *
+                </Label>
+                <Input
+                  id="minat-fullname"
+                  type="text"
+                  required
+                  maxLength={120}
+                  placeholder="Nama Anda"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="rounded-xl text-xs"
+                />
+              </div>
+
+              {mitraType !== "personal" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="minat-org" className="text-xs font-semibold">
+                    Nama Perusahaan / Instansi / Komunitas *
+                  </Label>
+                  <Input
+                    id="minat-org"
+                    type="text"
+                    required
+                    maxLength={160}
+                    placeholder="misal: PT Makmur Jaya / Komunitas Kopi"
+                    value={organizationName}
+                    onChange={(e) => setOrganizationName(e.target.value)}
+                    className="rounded-xl text-xs"
+                  />
+                </div>
+              )}
+
+              {/* Kontak HP & Email */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="phone" className="text-xs font-semibold">
+                    Nomor HP / WhatsApp Aktif *
+                  </Label>
+                  <Input
+                    id="phone"
+                    type="tel"
+                    inputMode="tel"
+                    placeholder="0812-3456-7890"
+                    value={phone}
+                    onChange={(e) => setPhone(formatIndonesianPhoneDisplay(e.target.value))}
+                    required
+                    className="rounded-xl text-xs"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="minat-email" className="text-xs font-semibold">
+                    {emailRequired ? "Email Aktif *" : "Email (Opsional)"}
+                  </Label>
+                  <Input
+                    id="minat-email"
+                    type="email"
+                    required={emailRequired}
+                    maxLength={160}
+                    placeholder={emailRequired ? "nama@email.com" : "Boleh dikosongkan"}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="rounded-xl text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Pilihan Cara Hubungi (Multi-Select) */}
+              <ContactPreferencePicker value={preferredContacts} onChange={setPreferredContacts} />
+
               {/* Bentuk Kerja Sama */}
               <div className="space-y-1.5">
                 <Label htmlFor="investmentType" className="text-xs font-semibold">
-                  Bentuk Kerja Sama / Investasi *
+                  Bentuk Kerjasama yang Diinginkan *
                 </Label>
                 <select
                   id="investmentType"
@@ -252,34 +404,33 @@ export function AjukanMinatDialog({ umkmId, umkmName }: AjukanMinatDialogProps) 
                   onChange={(e) => setInvestmentType(e.target.value as typeof investmentType)}
                   className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs font-medium"
                 >
-                  <option value="modal_kerja">Penyertaan Modal Kerja</option>
-                  <option value="pengadaan_alat">Pengadaan Alat & Mesin</option>
-                  <option value="bagi_hasil">Skema Bagi Hasil (Profit Sharing)</option>
-                  <option value="kemitraan_distribusi">Kemitraan Distribusi & Penjualan</option>
-                  <option value="lainnya">Bentuk Lainnya</option>
+                  <option value="modal_kerja">Penyertaan Modal Usaha</option>
+                  <option value="pengadaan_alat">Bantuan Pembelian Alat & Mesin</option>
+                  <option value="bagi_hasil">Skema Bagi Hasil Penjualan</option>
+                  <option value="kemitraan_distribusi">Bantuan Pemasaran & Penjualan Luar Kota</option>
+                  <option value="lainnya">Bentuk Kerjasama Lainnya</option>
                 </select>
               </div>
 
-              {/* What to invest on */}
-              <div className="space-y-1.5">
-                <Label htmlFor="targetItem" className="text-xs font-semibold">
-                  What to invest on / Rencana Objek Investasi
-                </Label>
-                <Input
-                  id="targetItem"
-                  type="text"
-                  placeholder="misal: Mesin sangrai liberika kapasitas 5kg, Bahan baku, atau Display kedai"
-                  value={targetItem}
-                  onChange={(e) => setTargetItem(e.target.value)}
-                  className="rounded-xl text-xs"
-                />
-              </div>
-
-              {/* Nominal & WhatsApp */}
+              {/* Objek & Nominal */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
+                  <Label htmlFor="targetItem" className="text-xs font-semibold">
+                    Rencana Bantuan / Alat
+                  </Label>
+                  <Input
+                    id="targetItem"
+                    type="text"
+                    placeholder="misal: Mesin sangrai 5kg"
+                    value={targetItem}
+                    onChange={(e) => setTargetItem(e.target.value)}
+                    className="rounded-xl text-xs"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
                   <Label htmlFor="nominal" className="text-xs font-semibold">
-                    Estimasi Nominal (Rp)
+                    Perkiraan Dana (Rp) — Opsional
                   </Label>
                   <Input
                     id="nominal"
@@ -290,32 +441,17 @@ export function AjukanMinatDialog({ umkmId, umkmName }: AjukanMinatDialogProps) 
                     className="rounded-xl text-xs"
                   />
                 </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="phone" className="text-xs font-semibold">
-                    Nomor WhatsApp Aktif *
-                  </Label>
-                  <Input
-                    id="phone"
-                    type="tel"
-                    placeholder="081234567890"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    required
-                    className="rounded-xl text-xs"
-                  />
-                </div>
               </div>
 
               {/* Deskripsi */}
               <div className="space-y-1.5">
                 <Label htmlFor="notes" className="text-xs font-semibold">
-                  Deskripsi / Rencana Kerja Sama *
+                  Rencana Kerjasama & Harapan Anda *
                 </Label>
                 <Textarea
                   id="notes"
                   rows={3}
-                  placeholder="Tuliskan gambaran skema kerja sama, target pencapaian, atau pertanyaan untuk pengelola UMKM..."
+                  placeholder="Tuliskan harapan Anda, pembagian yang diharapkan, atau pertanyaan untuk pengelola UMKM..."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   required
@@ -323,14 +459,14 @@ export function AjukanMinatDialog({ umkmId, umkmName }: AjukanMinatDialogProps) 
                 />
               </div>
 
-              {/* Proposal Document (Optional) - Strictly PDF and DOCX only */}
+              {/* Proposal Document (Optional) */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <Label htmlFor="proposalFile" className="text-xs font-semibold">
-                    Proposal Document (Optional)
+                    Dokumen Pendukung / Proposal (Opsional)
                   </Label>
-                  <span className="text-[10px] text-muted-foreground font-medium">
-                    Hanya PDF (.pdf) atau Word (.docx), maks 20MB
+                  <span className="text-[10px] font-medium text-muted-foreground">
+                    PDF atau Word (.docx), maks 20MB
                   </span>
                 </div>
 
@@ -384,7 +520,7 @@ export function AjukanMinatDialog({ umkmId, umkmName }: AjukanMinatDialogProps) 
                 disabled={isSubmitting}
                 className="mt-2 w-full font-bold"
               >
-                {isSubmitting ? "Mengirimkan Pengajuan..." : "Kirim Pengajuan Minat"}
+                {isSubmitting ? "Mengirimkan Rencana..." : "Kirim Rencana Kerjasama"}
               </Button>
             </form>
           </div>
