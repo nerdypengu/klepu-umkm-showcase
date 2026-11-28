@@ -236,7 +236,7 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
       <div className={cn(!compact && "border-t border-border/70")}>
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-5 text-xs text-foreground/70 sm:px-6 md:flex-row md:items-center md:justify-between">
           <p>&copy; {year} Lapak UMKM Desa Klepu. Hak cipta dilindungi.</p>
-          <p className="md:text-right">Nilai investasi bersifat indikatif, bukan realisasi atau jaminan hasil.</p>
+          <p className="md:text-right">Perkiraan modal dan hasil usaha bersifat gambaran awal, bukan jaminan keuntungan pasti.</p>
         </div>
       </div>
     </footer>

@@ -48,7 +48,7 @@ export function B2bSection({ umkmList }: { umkmList: Umkm[] }) {
           <div className="max-w-xl">
             <h3 className="font-display text-xl font-bold">Butuh pasokan produk untuk toko atau acara?</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Tuliskan produk dan jumlah yang Anda butuhkan, pengelola usaha akan segera menghubungi Anda lewat WhatsApp.
+              Tuliskan produk dan jumlah yang Anda butuhkan, pengelola usaha akan segera menghubungi Anda sesuai pilihan kontak Anda.
             </p>
           </div>
           <div className="shrink-0">

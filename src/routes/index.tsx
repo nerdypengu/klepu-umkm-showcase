@@ -46,6 +46,7 @@ function HomePage() {
   const { umkmList, potentials } = Route.useLoaderData();
   const [category, setCategory] = useState<(typeof categories)[number]>("Semua");
   const filtered = useMemo(() => category === "Semua" ? umkmList : umkmList.filter((item) => item.category === category as Category), [category, umkmList]);
+  const activeCategoryCount = useMemo(() => new Set(umkmList.map((item) => item.category)).size, [umkmList]);
 
   return (
     <div className="min-h-screen bg-background text-foreground antialiased">
@@ -59,7 +60,7 @@ function HomePage() {
                 Dukung usaha desa, <Highlight>tumbuh bersama</Highlight> Klepu.
               </h1>
               <p className="mt-5 max-w-lg text-lg leading-relaxed text-muted-foreground">
-                Kopi liberika, herbal kelor-secang, keripik tempe, anyaman. {umkmList.length} UMKM Desa Klepu sudah berjalan dan terbuka untuk mitra. Pelajari profilnya, lalu <Highlight>hubungi pengelolanya langsung</Highlight>.
+                Kopi liberika, minuman herbal, keripik tempe, hingga kerajinan anyaman asli Desa Klepu. Anda bisa membeli langsung, kulakan untuk toko, atau <Highlight>ikut membantu modal usaha warga</Highlight>.
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <Button asChild variant="clay" size="lg"><Link to="/" hash="umkm">Jelajahi UMKM <ArrowRight /></Link></Button>
@@ -68,7 +69,7 @@ function HomePage() {
               <div className="mt-9 grid max-w-xl grid-cols-2 gap-4 sm:grid-cols-3">
                 {[
                   [String(umkmList.length), "UMKM aktif"],
-                  ["3", "Kelompok pendukung"],
+                  [String(activeCategoryCount), "Kategori produk"],
                   ["17", "Potensi desa"],
                 ].map(([value, label]) => (
                   <div key={label} className="rounded-3xl bg-card px-5 py-4 shadow-clay">

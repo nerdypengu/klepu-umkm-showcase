@@ -53,7 +53,7 @@ export function PotentialsSection({ potentials: fetched }: { potentials: UmkmPot
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground sm:text-base">
           Desa Klepu kaya hasil bumi, tetapi sebagian belum punya UMKM yang mengolahnya. Jadilah{" "}
-          <Highlight>yang pertama merintis</Highlight>, atau danai mereka yang siap memulai. Peluang baru akan terus
+          <Highlight>yang pertama merintis</Highlight>, atau dukung warga yang siap merintis usahanya. Peluang baru akan terus
           kami tambahkan.
         </p>
       </Reveal>
@@ -191,7 +191,7 @@ function PotentialInterestDialog({ potential }: { potential: UmkmPotential }) {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button variant="clay" className="w-full font-bold">
-          Saya mau terlibat <ArrowRight className="size-4" />
+          Saya Tertarik / Tanya Peluang Ini <ArrowRight className="size-4" />
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto rounded-3xl sm:p-8">

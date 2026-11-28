@@ -2,17 +2,17 @@ import { Highlight } from "@/components/highlight";
 import { Reveal } from "@/components/reveal";
 
 const dataGroups = [
-  "Fakta usaha",
+  "Profil & cerita usaha",
   "Produk dan harga",
-  "Kebutuhan modal",
+  "Kebutuhan biaya usaha",
   "Rencana penggunaan dana",
-  "Skor kelayakan",
-  "Simulasi ROI",
-  "Target pasar",
-  "Operasional",
-  "Peran pengelola",
-  "Risiko dan mitigasi",
-  "Prasyarat investasi",
+  "Tingkat kesiapan usaha",
+  "Perkiraan balik modal",
+  "Pembeli & pasar sasaran",
+  "Alat & cara produksi",
+  "Tim pengelola usaha",
+  "Tantangan dan solusi",
+  "Langkah persiapan",
   "Peluang pengembangan",
   "Foto dan video proses",
   "Kontak dan lokasi",
@@ -28,7 +28,7 @@ export function UmkmSummarySection() {
             Sebelum menanam modal, <Highlight>kenali datanya</Highlight>.
           </h2>
           <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-            Setiap UMKM punya profil dengan data berikut, siap Anda periksa. Seluruh angka bersifat indikatif, bukan realisasi atau jaminan hasil.
+            Setiap UMKM punya profil lengkap dengan informasi berikut, siap Anda periksa. Seluruh angka merupakan perkiraan awal untuk gambaran usaha, dan dapat dibahas langsung bersama pengelola.
           </p>
         </div>
         <ul className="grid gap-x-8 sm:grid-cols-2">
