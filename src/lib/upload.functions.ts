@@ -59,6 +59,13 @@ export const createUploadTargetServerFn = createServerFn({ method: "POST" })
         const prefix = (data.prefix ?? "media").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40) || "media";
         path = `${prefix}-${Date.now()}-${random}.${ext}`;
       } else {
+        const { getClientIp } = await import("@/lib/admin-session.server");
+        const { error: limitError } = await callRpc("check_guest_upload_rate_limit", {
+          p_ip: getClientIp() ?? "unknown",
+        });
+        if (limitError) {
+          return { success: false, error: limitError.message };
+        }
         bucket = "investment-proposals";
         path = `guest/${Date.now()}-${random}.${ext}`;
       }
