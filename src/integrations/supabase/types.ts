@@ -702,6 +702,29 @@ export type Database = {
         Args: { p_admin_token: string; p_id: string };
         Returns: Json;
       };
+      admin_create_minat: {
+        Args: {
+          p_admin_notes?: string | null;
+          p_admin_token: string;
+          p_email?: string | null;
+          p_full_name: string;
+          p_investment_type: string;
+          p_mitra_type: string;
+          p_nominal?: number | null;
+          p_notes: string;
+          p_organization_name?: string | null;
+          p_phone: string;
+          p_preferred_contacts?: string[];
+          p_status?: string;
+          p_target_item?: string | null;
+          p_umkm_id: string;
+        };
+        Returns: Json;
+      };
+      admin_delete_minat: {
+        Args: { p_admin_token: string; p_minat_id: string };
+        Returns: Json;
+      };
       admin_save_umkm: {
         Args: { p_admin_token: string; p_data: Json; p_id: string; p_slug: string; p_sort_order?: number | null };
         Returns: Json;
@@ -710,12 +733,33 @@ export type Database = {
         Args: { p_admin_token: string; p_id: string; p_is_active: boolean };
         Returns: Json;
       };
+      admin_update_minat: {
+        Args: {
+          p_admin_notes?: string | null;
+          p_admin_token: string;
+          p_email?: string | null;
+          p_full_name: string;
+          p_investment_type: string;
+          p_minat_id: string;
+          p_mitra_type: string;
+          p_nominal?: number | null;
+          p_notes: string;
+          p_organization_name?: string | null;
+          p_phone: string;
+          p_preferred_contacts?: string[];
+          p_status?: string;
+          p_target_item?: string | null;
+          p_umkm_id: string;
+        };
+        Returns: Json;
+      };
       get_admin_dashboard_stats: { Args: { p_admin_token: string }; Returns: Json };
+      get_admin_session_profile: { Args: { p_token: string }; Returns: Json };
       get_all_minat: { Args: { p_admin_token: string }; Returns: Json };
       get_all_mitra: { Args: { p_admin_token: string }; Returns: Json };
       get_all_wholesale_requests: { Args: { p_admin_token: string }; Returns: Json };
       get_my_minat: { Args: { p_token: string }; Returns: Json };
-      login_user: { Args: { p_password: string; p_username: string }; Returns: Json };
+      login_user: { Args: { p_ip?: string | null; p_password: string; p_username: string }; Returns: Json };
       logout_user: { Args: { p_token: string }; Returns: Json };
       provision_admin_user: {
         Args: { p_address?: string | null; p_full_name?: string | null; p_password: string; p_phone?: string | null; p_username: string };
@@ -736,14 +780,18 @@ export type Database = {
       };
       submit_minat: {
         Args: {
+          p_email?: string | null;
+          p_full_name: string;
           p_investment_type: string;
+          p_mitra_type: string;
           p_nominal?: number | null;
-          p_notes?: string | null;
-          p_phone?: string | null;
+          p_notes: string;
+          p_organization_name?: string | null;
+          p_phone: string;
+          p_preferred_contacts?: string[];
           p_proposal_filename?: string | null;
           p_proposal_url?: string | null;
           p_target_item?: string | null;
-          p_token: string;
           p_umkm_id: string;
         };
         Returns: Json;
@@ -760,6 +808,7 @@ export type Database = {
           p_notes?: string | null;
           p_organization_name?: string | null;
           p_phone: string;
+          p_preferred_contacts?: string[];
           p_requester_type: string;
         };
         Returns: Json;
