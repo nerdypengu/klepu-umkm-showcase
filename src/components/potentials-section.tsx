@@ -15,6 +15,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { FadeImage } from "@/components/fade-image";
 import { Highlight } from "@/components/highlight";
 import { Reveal } from "@/components/reveal";
+import { ContactPreferencePicker } from "@/components/contact-preference-picker";
+import {
+  formatIndonesianPhoneDisplay,
+  formatRefCode,
+  isValidIndonesianPhone,
+  type ContactMethod,
+} from "@/lib/contact-utils";
 import { cn } from "@/lib/utils";
 import rempahImage from "@/assets/rempah-rempah.jpg";
 import { submitPotentialInterestServerFn, type UmkmPotential } from "@/lib/potentials.functions";
@@ -99,18 +106,50 @@ function PotentialInterestDialog({ potential }: { potential: UmkmPotential }) {
   const [fullName, setFullName] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [email, setEmail] = React.useState("");
+  const [preferredContacts, setPreferredContacts] = React.useState<ContactMethod[]>(["whatsapp"]);
   const [notes, setNotes] = React.useState("");
+  const [honeypot, setHoneypot] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [submittedId, setSubmittedId] = React.useState<string | null>(null);
   const [isSuccess, setIsSuccess] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  const emailRequired = preferredContacts.includes("email");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (honeypot.trim().length > 0) {
+      setIsSuccess(true);
+      return;
+    }
+
     if (!potential.id) {
       setError("Peluang ini belum aktif di sistem. Silakan coba lagi nanti.");
       return;
     }
+
+    if (fullName.trim().length < 2) {
+      setError("Harap isi nama lengkap Anda.");
+      return;
+    }
+
+    if (!isValidIndonesianPhone(phone)) {
+      setError("Nomor HP / WhatsApp harus diawali 08 atau 628 (10–13 digit).");
+      return;
+    }
+
+    if (preferredContacts.length === 0) {
+      setError("Pilih minimal satu cara komunikasi.");
+      return;
+    }
+
+    if (emailRequired && !email.trim()) {
+      setError("Harap isi alamat email karena Anda memilih dihubungi lewat Email.");
+      return;
+    }
+
     setIsSubmitting(true);
     const res = await submitPotentialInterestServerFn({
       data: {
@@ -118,24 +157,35 @@ function PotentialInterestDialog({ potential }: { potential: UmkmPotential }) {
         fullName: fullName.trim(),
         phone: phone.trim(),
         email: email.trim() || null,
+        preferredContacts,
         notes: notes.trim() || null,
       },
     });
     setIsSubmitting(false);
-    if (res.success) setIsSuccess(true);
-    else setError(res.error || "Gagal mengirim minat.");
+    if (res.success) {
+      setSubmittedId(res.id ?? null);
+      setIsSuccess(true);
+    } else {
+      setError(res.error || "Gagal mengirim minat.");
+    }
   };
 
   const handleOpenChange = (value: boolean) => {
     setOpen(value);
     if (!value && isSuccess) {
       setIsSuccess(false);
+      setSubmittedId(null);
+      setError(null);
       setFullName("");
       setPhone("");
       setEmail("");
+      setPreferredContacts(["whatsapp"]);
       setNotes("");
+      setHoneypot("");
     }
   };
+
+  const refCode = formatRefCode(submittedId);
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -151,8 +201,13 @@ function PotentialInterestDialog({ potential }: { potential: UmkmPotential }) {
               <CheckCircle2 className="size-7" />
             </span>
             <DialogTitle className="font-display text-2xl font-bold">Minat Anda sudah kami terima</DialogTitle>
+            {refCode && (
+              <p className="mt-2 inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+                Kode Referensi: {refCode}
+              </p>
+            )}
             <DialogDescription className="mt-2 text-sm text-muted-foreground">
-              Terima kasih. Kami akan segera menghubungi Anda.
+              Terima kasih. Pengurus desa akan segera menghubungi Anda sesuai pilihan kontak Anda.
             </DialogDescription>
             <div className="mt-6">
               <Button variant="clay" onClick={() => handleOpenChange(false)}>
@@ -177,6 +232,19 @@ function PotentialInterestDialog({ potential }: { potential: UmkmPotential }) {
             )}
 
             <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+              {/* Hidden honeypot input against spam bots */}
+              <div className="hidden" aria-hidden="true">
+                <label htmlFor={`pi-website-${potential.id}`}>Website</label>
+                <input
+                  id={`pi-website-${potential.id}`}
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
+              </div>
+
               <div className="space-y-1.5">
                 <Label htmlFor={`pi-name-${potential.id}`} className="text-xs font-semibold">
                   Nama lengkap *
@@ -185,6 +253,7 @@ function PotentialInterestDialog({ potential }: { potential: UmkmPotential }) {
                   id={`pi-name-${potential.id}`}
                   required
                   maxLength={120}
+                  placeholder="Nama Anda"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   className="rounded-xl text-xs"
@@ -193,32 +262,39 @@ function PotentialInterestDialog({ potential }: { potential: UmkmPotential }) {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor={`pi-phone-${potential.id}`} className="text-xs font-semibold">
-                    Nomor WhatsApp *
+                    Nomor HP / WhatsApp Aktif *
                   </Label>
                   <Input
                     id={`pi-phone-${potential.id}`}
                     type="tel"
+                    inputMode="tel"
                     required
                     maxLength={40}
+                    placeholder="0812-3456-7890"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => setPhone(formatIndonesianPhoneDisplay(e.target.value))}
                     className="rounded-xl text-xs"
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor={`pi-email-${potential.id}`} className="text-xs font-semibold">
-                    Email
+                    {emailRequired ? "Email Aktif *" : "Email (Opsional)"}
                   </Label>
                   <Input
                     id={`pi-email-${potential.id}`}
                     type="email"
+                    required={emailRequired}
                     maxLength={160}
+                    placeholder={emailRequired ? "nama@email.com" : "Boleh dikosongkan"}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="rounded-xl text-xs"
                   />
                 </div>
               </div>
+
+              <ContactPreferencePicker value={preferredContacts} onChange={setPreferredContacts} />
+
               <div className="space-y-1.5">
                 <Label htmlFor={`pi-notes-${potential.id}`} className="text-xs font-semibold">
                   Catatan
