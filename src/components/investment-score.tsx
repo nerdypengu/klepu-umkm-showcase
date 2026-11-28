@@ -11,10 +11,10 @@ const ITEMS: { key: keyof Score; label: string; icon: typeof Truck }[] = [
 ];
 
 function verdict(total: number) {
-  if (total >= 80) return "Sangat siap untuk investasi";
-  if (total >= 70) return "Siap untuk investasi";
-  if (total >= 60) return "Cukup siap, potensi tumbuh cepat";
-  return "Berkembang, cocok untuk pendampingan";
+  if (total >= 80) return "Sangat siap untuk kerjasama & pengembangan";
+  if (total >= 70) return "Siap untuk kerjasama usaha";
+  if (total >= 60) return "Cukup siap, potensi berkembang cepat";
+  return "Sedang berkembang, cocok untuk pendampingan";
 }
 
 export function InvestmentScoreCard({ score }: { score: Score }) {
@@ -47,7 +47,7 @@ export function InvestmentScoreCard({ score }: { score: Score }) {
           </div>
         </div>
         <div className="flex-1">
-          <p className="text-xs font-bold uppercase text-primary-foreground/70">Skor kesiapan investasi</p>
+          <p className="text-xs font-bold uppercase text-primary-foreground/70">Kesiapan usaha desa</p>
           <p className="mt-1 font-display text-2xl font-bold">{verdict(total)}</p>
           <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
             {ITEMS.map(({ key, label, icon: Icon }) => (
@@ -64,7 +64,7 @@ export function InvestmentScoreCard({ score }: { score: Score }) {
         </div>
       </div>
       <p className="mt-5 text-xs leading-relaxed text-primary-foreground/75">
-        Skor dihitung dari lima aspek: kemudahan distribusi, teknologi dan alat, pasar, kesiapan keuangan, serta ketersediaan bahan baku. Angka bersifat indikatif sebagai gambaran awal bagi calon investor.
+        Skor dihitung dari lima aspek: kemudahan distribusi, peralatan produksi, minat pasar, pencatatan keuangan, serta ketersediaan bahan baku di desa. Angka ini merupakan panduan kesiapan usaha.
       </p>
     </div>
   );

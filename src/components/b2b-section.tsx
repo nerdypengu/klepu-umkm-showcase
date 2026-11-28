@@ -6,18 +6,18 @@ import type { Umkm } from "@/lib/umkm-data";
 const channels = [
   {
     icon: ClipboardList,
-    title: "Permintaan penawaran",
-    detail: "Sebutkan produk, jumlah unit, tujuan pengiriman, dan tenggat kebutuhan untuk memperoleh penawaran.",
+    title: "Daftar Harga & Potongan",
+    detail: "Tentukan produk yang diinginkan, jumlah bungkus, dan alamat kirim untuk mendapatkan potongan harga kulakan.",
   },
   {
     icon: Store,
-    title: "Distribusi & konsinyasi",
-    detail: "Diskusikan harga distributor, skema pembayaran, retur, serta frekuensi pasokan.",
+    title: "Pasokan Toko & Titip Jual",
+    detail: "Bisa bicarakan sistem titip jual (konsinyasi), bayar berkala, maupun pengiriman rutin tiap minggu untuk warung Anda.",
   },
   {
     icon: Truck,
-    title: "Pasokan terencana",
-    detail: "Konfirmasi MOQ, kapasitas bulanan, masa simpan, standar kemasan, dan lead time sebelum kesepakatan.",
+    title: "Pesanan Jumlah Banyak",
+    detail: "Ketahui minimal pembelian, lama pembuatan, jenis kemasan, dan daya tahan produk sebelum memesan.",
   },
 ];
 
@@ -25,10 +25,10 @@ export function B2bSection({ umkmList }: { umkmList: Umkm[] }) {
   return (
     <section id="grosir" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-16 sm:px-6">
       <Reveal className="max-w-2xl">
-        <h2 className="font-display text-3xl font-extrabold sm:text-4xl">Grosir, reseller & pusat oleh-oleh</h2>
+        <h2 className="font-display text-3xl font-extrabold sm:text-4xl">Kulakan, Toko & Pusat Oleh-Oleh</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          Kami membuka ruang penjajakan untuk toko oleh-oleh, distributor, reseller, penyelenggara acara, dan pembelian
-          korporat. Detail komersial ditetapkan langsung oleh produsen atau pengelola resmi.
+          Kami melayani pesanan partai besar untuk toko oleh-oleh, warung kelontong, pedagang reseller, hingga konsumsi
+          hajatan dan acara keluarga. Harga dan ongkos kirim disepakati langsung dengan pengelola.
         </p>
       </Reveal>
 
@@ -46,10 +46,9 @@ export function B2bSection({ umkmList }: { umkmList: Umkm[] }) {
         </ul>
         <div className="flex flex-col gap-5 border-t border-border bg-secondary/50 p-6 sm:p-7 md:flex-row md:items-center md:justify-between">
           <div className="max-w-xl">
-            <h3 className="font-display text-xl font-bold">Butuh pasokan untuk toko atau acara?</h3>
+            <h3 className="font-display text-xl font-bold">Butuh pasokan produk untuk toko atau acara?</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Kirim daftar produk yang Anda butuhkan, pengelola akan menghubungi Anda untuk penawaran. Kontak resmi pusat
-              oleh-oleh Desa Klepu masih menunggu konfirmasi.
+              Tuliskan produk dan jumlah yang Anda butuhkan, pengelola usaha akan segera menghubungi Anda lewat WhatsApp.
             </p>
           </div>
           <div className="shrink-0">

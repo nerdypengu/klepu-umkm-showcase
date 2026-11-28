@@ -4,10 +4,22 @@ import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 
 const steps = [
-  { title: "Daftar sebagai mitra", detail: "Buat akun sebagai perorangan, organisasi, atau perusahaan." },
-  { title: "Pilih UMKM", detail: "Telusuri profil dan pilih usaha yang sesuai minat Anda, atau ajukan permintaan grosir tanpa akun." },
-  { title: "Ajukan minat", detail: "Sampaikan bentuk kerja sama, objek, dan estimasi nominal yang Anda rencanakan." },
-  { title: "Diskusi dengan pengelola", detail: "Admin desa menghubungi Anda melalui WhatsApp untuk tindak lanjut." },
+  {
+    title: "Pilih Cara Kerjasama",
+    detail: "Tentukan apakah Anda ingin membeli produk untuk dijual kembali (kulakan), menitipkan modal usaha, atau memesan untuk acara.",
+  },
+  {
+    title: "Pilih Produk & UMKM",
+    detail: "Buka profil usaha yang Anda minati. Anda bisa melihat ketersediaan stok, harga, dan kebutuhan usaha saat ini.",
+  },
+  {
+    title: "Sampaikan Kebutuhan Anda",
+    detail: "Tuliskan jumlah barang yang ingin dipesan atau rencana bantuan modal lewat formulir singkat tanpa biaya.",
+  },
+  {
+    title: "Ngobrol Santai via WhatsApp",
+    detail: "Pengelola usaha atau pengurus desa akan menghubungi Anda lewat WhatsApp untuk menyepakati harga dan pengiriman secara kekeluargaan.",
+  },
 ];
 
 export function PartnerStepsSection() {
@@ -16,15 +28,15 @@ export function PartnerStepsSection() {
       <div className="grid gap-10 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
         <Reveal>
         <div>
-          <p className="font-display text-xs font-bold uppercase text-primary">Cara Bermitra</p>
+          <p className="font-display text-xs font-bold uppercase text-primary">Cara Kerjasama</p>
           <h2 className="mt-1 font-display text-3xl font-extrabold leading-tight sm:text-4xl">
-            Empat langkah menuju <Highlight>kerja sama nyata</Highlight>.
+            Empat langkah mudah menuju <Highlight>kerjasama nyata</Highlight>.
           </h2>
           <p className="mt-4 max-w-lg text-sm leading-relaxed text-muted-foreground">
-            Menyatakan minat tidak mengikat Anda. Seluruh kesepakatan dibahas langsung dengan pengelola UMKM.
+            Melihat profil dan bertanya sama sekali tidak mengikat Anda. Semua kesepakatan dibahas langsung bersama pengelola usaha.
           </p>
           <Button asChild variant="clay" size="lg" className="mt-6">
-            <Link to="/register">Daftar Jadi Mitra</Link>
+            <Link to="/" hash="umkm">Pilih UMKM Sekarang</Link>
           </Button>
         </div>
         </Reveal>

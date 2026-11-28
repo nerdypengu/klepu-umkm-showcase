@@ -96,8 +96,8 @@ function HomePage() {
           <Reveal className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <p className="font-display text-xs font-bold uppercase text-primary">Lapak Desa</p>
-              <h2 className="mt-1 font-display text-3xl font-extrabold sm:text-4xl">Pilih UMKM, <Highlight>lihat potensinya</Highlight></h2>
-              <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Di setiap profil, kebutuhan modal, risiko, dan simulasi hasilnya sudah tertulis. Anda bisa menimbang dulu sebelum menghubungi siapa pun.</p>
+              <h2 className="mt-1 font-display text-3xl font-extrabold sm:text-4xl">Pilih UMKM, <Highlight>lihat produk & potensinya</Highlight></h2>
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Di setiap profil UMKM, Anda bisa mengecek ketersediaan produk, harga kulakan, hingga rencana pengembangan usaha sebelum menghubungi pengelola.</p>
             </div>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Filter kategori UMKM">
               {categories.map((item) => (
@@ -138,7 +138,7 @@ function HeroCarousel({ umkmList }: { umkmList: Umkm[] }) {
     { image: heroImage, alt: "Ragam produk unggulan Desa Klepu", title: "Produk Desa Klepu", note: "Tujuh UMKM aktif" },
     ...umkmList
       .filter((item, index, all) => all.findIndex((other) => other.image === item.image) === index && item.image !== heroImage)
-      .map((item) => ({ image: item.image, alt: item.imageAlt, title: item.name, note: `Indikatif ${item.investment}` })),
+      .map((item) => ({ image: item.image, alt: item.imageAlt, title: item.name, note: item.price ? `Harga ${item.price}` : `Kebutuhan modal ${item.investment}` })),
   ], [umkmList]);
 
   useEffect(() => {
@@ -189,7 +189,7 @@ function HeroCarousel({ umkmList }: { umkmList: Umkm[] }) {
       </div>
       <div className="absolute -bottom-1 left-2 -rotate-2 rounded-2xl bg-accent px-4 py-3 shadow-clay-dark sm:-left-4">
         <p className="font-display text-sm font-bold text-accent-foreground">{current.title}</p>
-        <p className="text-[11px] text-accent-foreground/70">{current.note}</p>
+        <p className="text-xs font-medium text-accent-foreground/85">{current.note}</p>
       </div>
     </div>
   );

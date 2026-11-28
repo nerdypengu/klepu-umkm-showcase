@@ -92,29 +92,29 @@ export interface Umkm {
 
 export const DEFAULT_KOPI_KREWENG_STOCK: ProductStockInfo = {
   status: "ready",
-  statusLabel: "Tersedia (Ready Stock)",
+  statusLabel: "Stok Siap Kirim",
   quantity: 80,
-  unit: "pack (200g)",
+  unit: "bungkus (200g)",
   weeklyCapacity: "25–30 kg per minggu",
-  leadTime: "1–3 hari kerja untuk pesanan partai besar",
-  note: "Kopi sangrai wajan tanah liat (kreweng) khas Klepu, diproses manual dan dikemas segar.",
+  leadTime: "1–2 hari kerja untuk pesanan partai besar",
+  note: "Kopi sangrai wajan tanah liat (kreweng) khas Desa Klepu. Selalu disangrai segar dan siap dikirim.",
 };
 
 export const DEFAULT_KOPI_KREWENG_WHOLESALE: ProductWholesaleInfo = {
   isAvailable: true,
   minOrder: 10,
-  minOrderUnit: "pack (200g)",
+  minOrderUnit: "bungkus (200g)",
   pricePerUnit: 14000,
-  priceDisplay: "Rp14.000 / pack (min. 10 pack)",
+  priceDisplay: "Rp14.000 / bungkus (Minimal 10 bungkus)",
   tiers: [
-    { minQty: 10, price: 14000, label: "Grosir Standar (10–49 pack)" },
-    { minQty: 50, price: 13000, label: "Grosir Partai / Reseller (≥ 50 pack)" },
+    { minQty: 10, price: 14000, label: "Kulakan Toko & Warung (10–49 bungkus)" },
+    { minQty: 50, price: 13000, label: "Partai Besar / Reseller (50 bungkus ke atas)" },
   ],
   packagingOptions: [
-    "Kemasan Resmi Kopi Kreweng 200g (Siap Display Toko / Oleh-oleh)",
-    "Kemasan Curah / Pouch Polos (Khusus Pasokan Kafe & Kedai)",
+    "Kemasan Siap Pajang (Label Resmi Kopi Kreweng 200g untuk Toko/Oleh-oleh)",
+    "Kemasan Curah / Pouch Polos (Cocok untuk Pasokan Kedai Kopi & Kafe)",
   ],
-  notes: "Melayani pasokan rutin toko oleh-oleh, kedai kopi, dan pengiriman luar kota.",
+  notes: "Melayani pasokan rutin untuk toko oleh-oleh, warung kopi, dan pesanan oleh-oleh hajatan.",
 };
 
 export function enhanceUmkmData(item: Umkm): Umkm {
