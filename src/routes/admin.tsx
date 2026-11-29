@@ -3,11 +3,23 @@ import * as React from "react";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
+import { supabase } from "@/integrations/supabase/client";
+import { createUploadTargetServerFn } from "@/lib/upload.functions";
+import {
+  DEFAULT_SITE_SETTINGS,
+  fetchSiteSettings,
+  type SiteSettings,
+} from "@/lib/site-settings.functions";
 import { AdminUmkmEditor, type AdminUmkmStats } from "@/components/admin-umkm-dialog";
 import { AdminMinatDetailDialog } from "@/components/admin-minat-detail-dialog";
 import { AdminMinatFormDialog } from "@/components/admin-minat-form-dialog";
+import { AdminWholesaleFormDialog } from "@/components/admin-wholesale-form-dialog";
+import { AdminPotentialFormDialog } from "@/components/admin-potential-form-dialog";
+import { AdminPotentialInterestFormDialog } from "@/components/admin-potential-interest-form-dialog";
 import { AdminContactActions } from "@/components/admin-contact-actions";
 import { downloadCsv } from "@/lib/csv-export";
 import { fetchUmkmList } from "@/lib/umkm.functions";
@@ -17,21 +29,33 @@ import {
   getAdminMinatListServerFn,
   getAdminWholesaleListServerFn,
   getAdminPotentialInterestsServerFn,
+  getAdminPotentialsListServerFn,
   adminCreateMinatServerFn,
   adminUpdateMinatServerFn,
   adminDeleteMinatServerFn,
+  adminCreateWholesaleServerFn,
+  adminUpdateWholesaleServerFn,
   adminDeleteWholesaleServerFn,
+  adminSavePotentialServerFn,
+  adminDeletePotentialServerFn,
+  adminCreatePotentialInterestServerFn,
+  adminUpdatePotentialInterestServerFn,
   updatePotentialInterestStatusServerFn,
   adminDeletePotentialInterestServerFn,
   updateMinatStatusServerFn,
   updateWholesaleStatusServerFn,
   saveUmkmServerFn,
   deleteUmkmServerFn,
+  adminSaveSiteSettingsServerFn,
   type AdminDashboardStats,
   type AdminMinatItem,
   type AdminMinatMutationInput,
+  type AdminPotentialItem,
+  type AdminPotentialMutationInput,
   type AdminPotentialInterestItem,
+  type AdminPotentialInterestMutationInput,
   type AdminWholesaleItem,
+  type AdminWholesaleMutationInput,
 } from "@/lib/admin.functions";
 import {
   ShieldCheck,
@@ -54,6 +78,11 @@ import {
   Plus,
   Eye,
   Sprout,
+  Lightbulb,
+  Settings,
+  Save,
+  ImagePlus,
+  Loader2,
 } from "lucide-react";
 
 export const Route = createFileRoute("/admin")({
@@ -70,12 +99,18 @@ function AdminDashboardPage() {
   const { isLoggedIn, isAdmin, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = React.useState<"overview" | "minat" | "grosir" | "peluang" | "umkm">("overview");
+  const [activeTab, setActiveTab] = React.useState<"overview" | "minat" | "grosir" | "peluang" | "umkm" | "settings">("overview");
+  const [minatSubTab, setMinatSubTab] = React.useState<"investasi" | "peluang">("investasi");
   const [stats, setStats] = React.useState<AdminDashboardStats | null>(null);
   const [minats, setMinats] = React.useState<AdminMinatItem[]>([]);
   const [wholesales, setWholesales] = React.useState<AdminWholesaleItem[]>([]);
   const [potentialInterests, setPotentialInterests] = React.useState<AdminPotentialInterestItem[]>([]);
+  const [potentials, setPotentials] = React.useState<AdminPotentialItem[]>([]);
   const [umkms, setUmkms] = React.useState<Umkm[]>([]);
+  const [siteSettings, setSiteSettings] = React.useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [isSavingSettings, setIsSavingSettings] = React.useState(false);
+  const [isUploadingFavicon, setIsUploadingFavicon] = React.useState(false);
+  const faviconInputRef = React.useRef<HTMLInputElement>(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isUpdatingStatus, setIsUpdatingStatus] = React.useState<string | null>(null);
 
@@ -101,28 +136,128 @@ function AdminDashboardPage() {
   const [editingMinat, setEditingMinat] = React.useState<AdminMinatItem | null>(null);
   const [isSavingMinat, setIsSavingMinat] = React.useState(false);
 
+  // Wholesale CRUD modal state
+  const [isWholesaleFormOpen, setIsWholesaleFormOpen] = React.useState(false);
+  const [editingWholesale, setEditingWholesale] = React.useState<AdminWholesaleItem | null>(null);
+  const [isSavingWholesale, setIsSavingWholesale] = React.useState(false);
+
+  // Peluang & Minat Peluang CRUD modal state
+  const [isPotentialFormOpen, setIsPotentialFormOpen] = React.useState(false);
+  const [editingPotential, setEditingPotential] = React.useState<AdminPotentialItem | null>(null);
+  const [isSavingPotential, setIsSavingPotential] = React.useState(false);
+
+  const [isPotentialInterestFormOpen, setIsPotentialInterestFormOpen] = React.useState(false);
+  const [editingPotentialInterest, setEditingPotentialInterest] = React.useState<AdminPotentialInterestItem | null>(null);
+  const [isSavingPotentialInterest, setIsSavingPotentialInterest] = React.useState(false);
+
   const loadData = React.useCallback(async () => {
     setIsLoading(true);
     try {
-      const [statsRes, minatsRes, wholesalesRes, potentialsRes, umkmList] = await Promise.all([
-        getAdminDashboardStatsServerFn(),
-        getAdminMinatListServerFn(),
-        getAdminWholesaleListServerFn(),
-        getAdminPotentialInterestsServerFn(),
-        fetchUmkmList().catch(() => []),
-      ]);
+      const [statsRes, minatsRes, wholesalesRes, interestsRes, potentialsRes, umkmList, loadedSettings] =
+        await Promise.all([
+          getAdminDashboardStatsServerFn(),
+          getAdminMinatListServerFn(),
+          getAdminWholesaleListServerFn(),
+          getAdminPotentialInterestsServerFn(),
+          getAdminPotentialsListServerFn(),
+          fetchUmkmList().catch(() => []),
+          fetchSiteSettings().catch(() => DEFAULT_SITE_SETTINGS),
+        ]);
 
       if (statsRes.success && statsRes.stats) setStats(statsRes.stats);
       if (minatsRes.success && minatsRes.minats) setMinats(minatsRes.minats);
       if (wholesalesRes.success && wholesalesRes.requests) setWholesales(wholesalesRes.requests);
-      if (potentialsRes.success && potentialsRes.interests) setPotentialInterests(potentialsRes.interests);
+      if (interestsRes.success && interestsRes.interests) setPotentialInterests(interestsRes.interests);
+      if (potentialsRes.success && potentialsRes.potentials) setPotentials(potentialsRes.potentials);
       if (umkmList) setUmkms(umkmList);
+      if (loadedSettings) setSiteSettings(loadedSettings);
     } catch (e) {
       console.error("Error loading admin data:", e);
     } finally {
       setIsLoading(false);
     }
   }, []);
+
+  const handleSaveSiteSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!siteSettings.siteName.trim()) {
+      toast.error("Nama website tidak boleh kosong");
+      return;
+    }
+    setIsSavingSettings(true);
+    try {
+      const cleaned: SiteSettings = {
+        ...siteSettings,
+        siteName: siteSettings.siteName.trim(),
+        siteTagline: siteSettings.siteTagline.trim(),
+        villageWebsiteUrl: siteSettings.villageWebsiteUrl.trim() || DEFAULT_SITE_SETTINGS.villageWebsiteUrl,
+        adminWhatsapp: siteSettings.adminWhatsapp.trim(),
+        adminEmail: siteSettings.adminEmail.trim(),
+        villageAddress: siteSettings.villageAddress.trim(),
+        footerDescription: siteSettings.footerDescription.trim(),
+        socialLinks: siteSettings.socialLinks
+          .map((s) => ({ platform: s.platform.trim() || "Instagram", value: s.value.trim() }))
+          .filter((s) => s.value.length > 0),
+      };
+      const res = await adminSaveSiteSettingsServerFn({ data: { settings: cleaned } });
+      if (res.success) {
+        setSiteSettings(cleaned);
+        if (typeof document !== "undefined") {
+          const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+          if (iconLink) {
+            iconLink.href = cleaned.faviconUrl || "/favicon.png";
+          }
+        }
+        toast.success("Pengaturan website berhasil disimpan!");
+      } else {
+        toast.error("Gagal menyimpan pengaturan website", {
+          description: res.error || "Terjadi kesalahan pada server",
+        });
+      }
+    } catch {
+      toast.error("Terjadi kesalahan saat menyimpan pengaturan website");
+    } finally {
+      setIsSavingSettings(false);
+    }
+  };
+
+  const handleUploadFavicon = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setIsUploadingFavicon(true);
+    try {
+      const targetRes = await createUploadTargetServerFn({
+        data: {
+          kind: "umkm-media",
+          contentType: file.type,
+          size: file.size,
+          prefix: "favicon",
+        },
+      });
+      if (!targetRes.success || !targetRes.target) {
+        toast.error(targetRes.error || "Gagal menyiapkan unggahan ikon.");
+        return;
+      }
+
+      const { error: uploadErr } = await supabase.storage
+        .from(targetRes.target.bucket)
+        .uploadToSignedUrl(targetRes.target.path, targetRes.target.uploadToken, file);
+
+      if (uploadErr) {
+        toast.error(`Gagal mengunggah ikon: ${uploadErr.message}`);
+        return;
+      }
+
+      setSiteSettings((prev) => ({ ...prev, faviconUrl: targetRes.target!.publicUrl }));
+      toast.success("Ikon berhasil diunggah. Klik 'Simpan Pengaturan Website' untuk menerapkan.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Terjadi kesalahan saat mengunggah ikon.");
+    } finally {
+      setIsUploadingFavicon(false);
+    }
+  };
 
   React.useEffect(() => {
     if (!authLoading) {
@@ -380,6 +515,100 @@ function AdminDashboardPage() {
     }
   };
 
+  const handleSaveWholesaleForm = async (formData: AdminWholesaleMutationInput, editId?: string) => {
+    setIsSavingWholesale(true);
+    try {
+      const res = editId
+        ? await adminUpdateWholesaleServerFn({ data: { requestId: editId, request: formData } })
+        : await adminCreateWholesaleServerFn({ data: { request: formData } });
+
+      if (res.success) {
+        setIsWholesaleFormOpen(false);
+        setEditingWholesale(null);
+        await loadData();
+        toast.success(editId ? "Pesanan grosir berhasil diperbarui" : "Pesanan grosir baru berhasil dicatat");
+      } else {
+        toast.error("Gagal menyimpan pesanan grosir", {
+          description: res.error || "Terjadi kesalahan pada server",
+        });
+      }
+    } catch {
+      toast.error("Terjadi kesalahan saat menyimpan pesanan grosir");
+    } finally {
+      setIsSavingWholesale(false);
+    }
+  };
+
+  const handleSavePotentialForm = async (formData: AdminPotentialMutationInput) => {
+    setIsSavingPotential(true);
+    try {
+      const res = await adminSavePotentialServerFn({ data: { potential: formData } });
+      if (res.success) {
+        setIsPotentialFormOpen(false);
+        setEditingPotential(null);
+        await loadData();
+        toast.success(formData.id ? "Peluang usaha berhasil diperbarui" : "Peluang usaha baru berhasil ditambahkan");
+      } else {
+        toast.error("Gagal menyimpan peluang usaha", {
+          description: res.error || "Terjadi kesalahan pada server",
+        });
+      }
+    } catch {
+      toast.error("Terjadi kesalahan saat menyimpan peluang usaha");
+    } finally {
+      setIsSavingPotential(false);
+    }
+  };
+
+  const handleDeletePotential = async (potentialId: string, title: string) => {
+    if (!window.confirm(`Hapus peluang usaha "${title}" dari daftar website?`)) {
+      return;
+    }
+    setIsUpdatingStatus(potentialId);
+    try {
+      const res = await adminDeletePotentialServerFn({ data: { id: potentialId } });
+      if (res.success) {
+        setPotentials((prev) => prev.filter((item) => item.id !== potentialId));
+        toast.success("Peluang usaha berhasil dihapus");
+      } else {
+        toast.error("Gagal menghapus peluang usaha", {
+          description: res.error || "Terjadi kesalahan pada server",
+        });
+      }
+    } catch {
+      toast.error("Terjadi kesalahan saat menghapus peluang usaha");
+    } finally {
+      setIsUpdatingStatus(null);
+    }
+  };
+
+  const handleSavePotentialInterestForm = async (
+    formData: AdminPotentialInterestMutationInput,
+    editId?: string,
+  ) => {
+    setIsSavingPotentialInterest(true);
+    try {
+      const res = editId
+        ? await adminUpdatePotentialInterestServerFn({ data: { interestId: editId, interest: formData } })
+        : await adminCreatePotentialInterestServerFn({ data: { interest: formData } });
+
+      if (res.success) {
+        setIsPotentialInterestFormOpen(false);
+        setEditingPotentialInterest(null);
+        await loadData();
+        toast.success(editId ? "Catatan minat peluang diperbarui" : "Pendaftar minat peluang berhasil dicatat");
+      } else {
+        toast.error("Gagal menyimpan catatan minat peluang", {
+          description: res.error || "Terjadi kesalahan pada server",
+        });
+      }
+    } catch {
+      toast.error("Terjadi kesalahan saat menyimpan catatan minat peluang");
+    } finally {
+      setIsSavingPotentialInterest(false);
+    }
+  };
+
   const formatDate = (val: string) =>
     new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(new Date(val));
 
@@ -500,7 +729,7 @@ function AdminDashboardPage() {
       <SiteHeader />
 
       <main className="flex-1 px-4 py-8 sm:px-6 md:px-8">
-        <div className="mx-auto max-w-6xl space-y-8">
+        <div className="mx-auto max-w-7xl space-y-6">
           {/* Header */}
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -520,59 +749,90 @@ function AdminDashboardPage() {
             </Button>
           </div>
 
-          {/* Navigation Tabs */}
-          <div className="flex border-b border-border overflow-x-auto">
-            <button
-              onClick={() => setActiveTab("overview")}
-              className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold whitespace-nowrap transition-all ${
-                activeTab === "overview"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <TrendingUp className="size-4" /> Ringkasan & Statistik
-            </button>
-            <button
-              onClick={() => setActiveTab("minat")}
-              className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold whitespace-nowrap transition-all ${
-                activeTab === "minat"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Briefcase className="size-4" /> Minat Investasi ({minats.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("grosir")}
-              className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold whitespace-nowrap transition-all ${
-                activeTab === "grosir"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Package className="size-4" /> Permintaan Grosir ({wholesales.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("peluang")}
-              className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold whitespace-nowrap transition-all ${
-                activeTab === "peluang"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Sprout className="size-4" /> Minat Peluang ({potentialInterests.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("umkm")}
-              className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold whitespace-nowrap transition-all ${
-                activeTab === "umkm"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Store className="size-4" /> Kelola UMKM ({umkms.length})
-            </button>
-          </div>
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+            {/* Sidebar Navigation */}
+            <aside className="w-full shrink-0 lg:sticky lg:top-24 lg:w-64">
+              <nav
+                aria-label="Menu Dashboard Admin"
+                className="flex flex-wrap gap-1.5 rounded-3xl border border-border/80 bg-card p-2.5 shadow-clay lg:flex-col lg:gap-1 lg:p-3"
+              >
+                <p className="hidden px-3 pt-1 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground lg:block">
+                  Operasional
+                </p>
+                {(
+                  [
+                    { id: "overview", label: "Ringkasan", icon: TrendingUp },
+                    {
+                      id: "minat",
+                      label: "Minat Masuk",
+                      icon: Briefcase,
+                      badge: String(minats.length + potentialInterests.length),
+                    },
+                    { id: "grosir", label: "Permintaan Grosir", icon: Package, badge: String(wholesales.length) },
+                    {
+                      id: "peluang",
+                      label: "Kelola Peluang",
+                      icon: Sprout,
+                      badge: String(potentials.length),
+                    },
+                    { id: "umkm", label: "Kelola UMKM", icon: Store, badge: String(umkms.length) },
+                  ] as const
+                ).map((nav) => {
+                  const Icon = nav.icon;
+                  const isActive = activeTab === nav.id;
+                  return (
+                    <button
+                      key={nav.id}
+                      type="button"
+                      onClick={() => setActiveTab(nav.id)}
+                      className={`flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition-all lg:w-full lg:text-sm ${
+                        isActive
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-foreground/75 hover:bg-muted/60 hover:text-foreground"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon className="size-4 shrink-0" />
+                        <span>{nav.label}</span>
+                      </span>
+                      {"badge" in nav && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            isActive
+                              ? "bg-primary-foreground/20 text-primary-foreground"
+                              : "bg-muted text-muted-foreground"
+                          }`}
+                        >
+                          {nav.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+
+                <div className="my-1.5 hidden border-t border-border/70 lg:block" />
+                <p className="hidden px-3 pt-1 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground lg:block">
+                  Website
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("settings")}
+                  className={`flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition-all lg:w-full lg:text-sm ${
+                    activeTab === "settings"
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-foreground/75 hover:bg-muted/60 hover:text-foreground"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Settings className="size-4 shrink-0" />
+                    <span>Pengaturan Web</span>
+                  </span>
+                </button>
+              </nav>
+            </aside>
+
+            {/* Main Panel */}
+            <div className="min-w-0 flex-1 space-y-6">
 
           {/* TAB 1: OVERVIEW */}
           {activeTab === "overview" && (
@@ -675,9 +935,36 @@ function AdminDashboardPage() {
             </div>
           )}
 
-          {/* TAB 2: MINAT INVESTASI */}
+          {/* TAB 2: MINAT MASUK (INVESTASI UMKM & PELUANG BARU) */}
           {activeTab === "minat" && (
-            <div className="space-y-4">
+            <div className="space-y-6">
+              <div className="inline-flex flex-wrap gap-1 rounded-full border border-border/70 bg-secondary/80 p-1.5 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setMinatSubTab("investasi")}
+                  className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-all sm:text-sm ${
+                    minatSubTab === "investasi"
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-foreground/75 hover:bg-background/60 hover:text-foreground"
+                  }`}
+                >
+                  <Briefcase className="size-4" /> Minat Investasi UMKM ({minats.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMinatSubTab("peluang")}
+                  className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-all sm:text-sm ${
+                    minatSubTab === "peluang"
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-foreground/75 hover:bg-background/60 hover:text-foreground"
+                  }`}
+                >
+                  <Sprout className="size-4" /> Minat Peluang Baru ({potentialInterests.length})
+                </button>
+              </div>
+
+              {minatSubTab === "investasi" && (
+                <div className="space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="relative flex-1 sm:max-w-xs">
                   <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -770,7 +1057,7 @@ function AdminDashboardPage() {
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-border/80 bg-muted/40 font-bold uppercase tracking-wider text-muted-foreground">
                       <tr>
-                        <th className="px-4 py-3">Mitra & Organisasi</th>
+                        <th className="px-4 py-3">Mitra & Kontak</th>
                         <th className="px-4 py-3">UMKM Tujuan</th>
                         <th className="px-4 py-3">Bentuk & Objek Investasi</th>
                         <th className="px-4 py-3">Nominal & Dokumen</th>
@@ -781,7 +1068,7 @@ function AdminDashboardPage() {
                     </thead>
                     <tbody className="divide-y divide-border/60">
                       {filteredMinats.map((m) => (
-                        <tr key={m.id} className="hover:bg-muted/20">
+                        <tr key={m.id} className="align-top hover:bg-muted/20">
                           <td className="px-4 py-3.5">
                             <div className="font-semibold text-foreground">{m.mitraFullName}</div>
                             {m.mitraUsername ? (
@@ -794,9 +1081,24 @@ function AdminDashboardPage() {
                             {m.organizationName && (
                               <div className="mt-0.5 text-[11px] font-medium text-primary">{m.organizationName}</div>
                             )}
+                            {m.contactPhone && (
+                              <div className="mt-1 inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-foreground/90">
+                                <Phone className="size-3 text-muted-foreground" /> {m.contactPhone}
+                              </div>
+                            )}
                             {m.email && (
                               <div className="mt-0.5 text-[11px] text-muted-foreground">{m.email}</div>
                             )}
+                            <div className="mt-2">
+                              <AdminContactActions
+                                compact
+                                hidePhoneNumber
+                                phone={m.contactPhone}
+                                email={m.email}
+                                preferredContacts={m.preferredContacts}
+                                whatsappMessage={`Halo ${m.mitraFullName}, terima kasih telah mengajukan minat kerjasama untuk ${m.umkmName} melalui Lapak UMKM Desa Klepu.`}
+                              />
+                            </div>
                           </td>
                           <td className="px-4 py-3.5">
                             <div className="font-semibold text-foreground">{m.umkmName}</div>
@@ -851,8 +1153,8 @@ function AdminDashboardPage() {
                               <option value="selesai">Selesai</option>
                             </select>
                           </td>
-                          <td className="px-4 py-3.5 text-right">
-                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -882,18 +1184,192 @@ function AdminDashboardPage() {
                               >
                                 <Trash2 className="size-3.5" />
                               </Button>
-                              <AdminContactActions
-                                phone={m.contactPhone}
-                                email={m.email}
-                                preferredContacts={m.preferredContacts}
-                                whatsappMessage={`Halo ${m.mitraFullName}, terima kasih telah mengajukan minat kerjasama untuk ${m.umkmName} melalui Lapak UMKM Desa Klepu.`}
-                              />
                             </div>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
+                </div>
+              )}
+                </div>
+              )}
+
+              {minatSubTab === "peluang" && (
+                <div className="space-y-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="relative flex-1 sm:max-w-xs">
+                      <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        type="text"
+                        placeholder="Cari pemohon / peluang..."
+                        value={searchPotential}
+                        onChange={(e) => setSearchPotential(e.target.value)}
+                        className="pl-9"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Filter className="size-4 text-muted-foreground" />
+                      <select
+                        value={filterPotentialStatus}
+                        onChange={(e) => setFilterPotentialStatus(e.target.value)}
+                        className="rounded-xl border border-input bg-background px-3 py-2 text-xs font-medium"
+                      >
+                        <option value="all">Semua Status</option>
+                        <option value="baru">Baru</option>
+                        <option value="dihubungi">Sudah Dihubungi</option>
+                        <option value="selesai">Selesai</option>
+                        <option value="dibatalkan">Dibatalkan</option>
+                      </select>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={filteredPotentials.length === 0}
+                        onClick={() =>
+                          downloadCsv(
+                            `minat-peluang-klepu-${new Date().toISOString().slice(0, 10)}.csv`,
+                            ["Tanggal", "Nama Pemohon", "Peluang Desa", "HP / WhatsApp", "Email", "Pilihan Kontak", "Status", "Catatan"],
+                            filteredPotentials.map((p) => [
+                              formatDate(p.createdAt),
+                              p.fullName,
+                              p.potentialTitle,
+                              p.phone,
+                              p.email || "",
+                              (p.preferredContacts || ["whatsapp"]).join(", "),
+                              p.status,
+                              p.notes || "",
+                            ]),
+                          )
+                        }
+                        className="h-9 gap-1.5 text-xs font-semibold"
+                      >
+                        <Download className="size-3.5" /> Unduh CSV
+                      </Button>
+                      <Button
+                        variant="clay"
+                        size="sm"
+                        onClick={() => {
+                          setEditingPotentialInterest(null);
+                          setIsPotentialInterestFormOpen(true);
+                        }}
+                        className="h-9 gap-1.5 text-xs font-semibold"
+                      >
+                        <Plus className="size-3.5" /> Catat Minat Manual
+                      </Button>
+                    </div>
+                  </div>
+
+                  {filteredPotentials.length === 0 ? (
+                    <div className="rounded-3xl border border-border/80 bg-card p-12 text-center text-sm text-muted-foreground shadow-clay">
+                      {potentialInterests.length === 0
+                        ? "Belum ada pendaftar minat peluang UMKM baru."
+                        : "Tidak ada data minat peluang yang sesuai kriteria."}
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto rounded-3xl border border-border/80 bg-card shadow-clay">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-border/80 bg-muted/40 font-bold uppercase tracking-wider text-muted-foreground">
+                          <tr>
+                            <th className="px-4 py-3">Pemohon</th>
+                            <th className="px-4 py-3">Kontak</th>
+                            <th className="px-4 py-3">Peluang Desa</th>
+                            <th className="px-4 py-3">Catatan</th>
+                            <th className="px-4 py-3">Tanggal</th>
+                            <th className="px-4 py-3">Status</th>
+                            <th className="px-4 py-3 text-right">Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/60">
+                          {filteredPotentials.map((p) => (
+                            <tr key={p.id} className="align-top hover:bg-muted/20">
+                              <td className="px-4 py-3.5 font-semibold text-foreground">{p.fullName}</td>
+                              <td className="px-4 py-3.5">
+                                <div className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-foreground">
+                                  <Phone className="size-3 text-muted-foreground" /> {p.phone}
+                                </div>
+                                {p.email && (
+                                  <a
+                                    href={`mailto:${p.email}`}
+                                    className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground hover:text-primary"
+                                  >
+                                    <Mail className="size-3 shrink-0" /> {p.email}
+                                  </a>
+                                )}
+                                <div className="mt-2">
+                                  <AdminContactActions
+                                    compact
+                                    hidePhoneNumber
+                                    phone={p.phone}
+                                    email={p.email}
+                                    preferredContacts={p.preferredContacts}
+                                    whatsappMessage={`Halo ${p.fullName}, terima kasih telah menyatakan minat pada peluang ${p.potentialTitle} di Desa Klepu.`}
+                                  />
+                                </div>
+                              </td>
+                              <td className="px-4 py-3.5">
+                                <span className="inline-block rounded bg-secondary px-2 py-0.5 text-[11px] font-bold text-secondary-foreground">
+                                  {p.potentialTitle}
+                                </span>
+                              </td>
+                              <td className="max-w-xs px-4 py-3.5">
+                                {p.notes ? (
+                                  <p className="line-clamp-3 text-foreground/80" title={p.notes}>
+                                    {p.notes}
+                                  </p>
+                                ) : (
+                                  <span className="text-muted-foreground">-</span>
+                                )}
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-3.5 text-muted-foreground">
+                                {formatDate(p.createdAt)}
+                              </td>
+                              <td className="px-4 py-3.5">
+                                <select
+                                  value={p.status}
+                                  disabled={isUpdatingStatus === p.id}
+                                  onChange={(e) => handleUpdatePotentialStatus(p.id, e.target.value)}
+                                  className="rounded-lg border border-input bg-background px-2 py-1 text-xs font-medium"
+                                >
+                                  <option value="baru">Baru</option>
+                                  <option value="dihubungi">Dihubungi</option>
+                                  <option value="selesai">Selesai</option>
+                                  <option value="dibatalkan">Dibatalkan</option>
+                                </select>
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={isUpdatingStatus === p.id}
+                                    onClick={() => {
+                                      setEditingPotentialInterest(p);
+                                      setIsPotentialInterestFormOpen(true);
+                                    }}
+                                    className="h-8 gap-1 text-xs"
+                                    title="Edit catatan minat peluang"
+                                  >
+                                    <Edit3 className="size-3.5" /> Edit
+                                  </Button>
+                                  <Button
+                                    variant="destructive"
+                                    size="sm"
+                                    disabled={isUpdatingStatus === p.id}
+                                    onClick={() => handleDeletePotentialInterest(p.id, p.fullName, p.potentialTitle)}
+                                    className="size-8 p-0"
+                                    title="Hapus minat peluang"
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -964,6 +1440,17 @@ function AdminDashboardPage() {
                   >
                     <Download className="size-3.5" /> Unduh CSV
                   </Button>
+                  <Button
+                    variant="clay"
+                    size="sm"
+                    onClick={() => {
+                      setEditingWholesale(null);
+                      setIsWholesaleFormOpen(true);
+                    }}
+                    className="h-9 gap-1.5 text-xs font-semibold"
+                  >
+                    <Plus className="size-3.5" /> Catat Pesanan Grosir
+                  </Button>
                 </div>
               </div>
 
@@ -1000,7 +1487,7 @@ function AdminDashboardPage() {
                             )}
                           </td>
                           <td className="px-4 py-3.5">
-                            <div className="inline-flex items-center gap-1 font-semibold text-foreground">
+                            <div className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-foreground">
                               <Phone className="size-3 text-muted-foreground" /> {w.phone}
                             </div>
                             {w.email && (
@@ -1008,9 +1495,19 @@ function AdminDashboardPage() {
                                 href={`mailto:${w.email}`}
                                 className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground hover:text-primary"
                               >
-                                <Mail className="size-3" /> {w.email}
+                                <Mail className="size-3 shrink-0" /> {w.email}
                               </a>
                             )}
+                            <div className="mt-2">
+                              <AdminContactActions
+                                compact
+                                hidePhoneNumber
+                                phone={w.phone}
+                                email={w.email}
+                                preferredContacts={w.preferredContacts}
+                                whatsappMessage={`Halo ${w.fullName}, terima kasih telah mengajukan permintaan grosir melalui Lapak UMKM Desa Klepu.`}
+                              />
+                            </div>
                           </td>
                           <td className="px-4 py-3.5">
                             <ul className="space-y-0.5">
@@ -1049,8 +1546,21 @@ function AdminDashboardPage() {
                               <option value="dibatalkan">Dibatalkan</option>
                             </select>
                           </td>
-                          <td className="px-4 py-3.5 text-right">
-                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={isUpdatingStatus === w.id}
+                                onClick={() => {
+                                  setEditingWholesale(w);
+                                  setIsWholesaleFormOpen(true);
+                                }}
+                                className="h-8 gap-1 text-xs"
+                                title="Edit pesanan grosir"
+                              >
+                                <Edit3 className="size-3.5" /> Edit
+                              </Button>
                               <Button
                                 variant="destructive"
                                 size="sm"
@@ -1061,12 +1571,6 @@ function AdminDashboardPage() {
                               >
                                 <Trash2 className="size-3.5" />
                               </Button>
-                              <AdminContactActions
-                                phone={w.phone}
-                                email={w.email}
-                                preferredContacts={w.preferredContacts}
-                                whatsappMessage={`Halo ${w.fullName}, terima kasih telah mengajukan permintaan grosir melalui Lapak UMKM Desa Klepu.`}
-                              />
                             </div>
                           </td>
                         </tr>
@@ -1078,152 +1582,123 @@ function AdminDashboardPage() {
             </div>
           )}
 
-          {/* TAB 4: MINAT PELUANG BARU */}
+          {/* TAB 4: KELOLA PELUANG DESA */}
           {activeTab === "peluang" && (
             <div className="space-y-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="relative flex-1 sm:max-w-xs">
-                  <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    type="text"
-                    placeholder="Cari pemohon / peluang..."
-                    value={searchPotential}
-                    onChange={(e) => setSearchPotential(e.target.value)}
-                    className="pl-9"
-                  />
+              <div className="flex flex-col gap-3 rounded-3xl border border-border/80 bg-card p-5 shadow-clay sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-foreground">
+                    <Lightbulb className="size-5 text-amber-600" /> Kelola Peluang Usaha di Website ({potentials.length})
+                  </h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Kelola kartu peluang usaha baru yang muncul di bagian &ldquo;Peluang UMKM Baru&rdquo; halaman utama.
+                  </p>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <Filter className="size-4 text-muted-foreground" />
-                  <select
-                    value={filterPotentialStatus}
-                    onChange={(e) => setFilterPotentialStatus(e.target.value)}
-                    className="rounded-xl border border-input bg-background px-3 py-2 text-xs font-medium"
-                  >
-                    <option value="all">Semua Status</option>
-                    <option value="baru">Baru</option>
-                    <option value="dihubungi">Sudah Dihubungi</option>
-                    <option value="selesai">Selesai</option>
-                    <option value="dibatalkan">Dibatalkan</option>
-                  </select>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={filteredPotentials.length === 0}
-                    onClick={() =>
-                      downloadCsv(
-                        `minat-peluang-klepu-${new Date().toISOString().slice(0, 10)}.csv`,
-                        ["Tanggal", "Nama Pemohon", "Peluang Desa", "HP / WhatsApp", "Email", "Pilihan Kontak", "Status", "Catatan"],
-                        filteredPotentials.map((p) => [
-                          formatDate(p.createdAt),
-                          p.fullName,
-                          p.potentialTitle,
-                          p.phone,
-                          p.email || "",
-                          (p.preferredContacts || ["whatsapp"]).join(", "),
-                          p.status,
-                          p.notes || "",
-                        ]),
-                      )
-                    }
-                    className="h-9 gap-1.5 text-xs font-semibold"
-                  >
-                    <Download className="size-3.5" /> Unduh CSV
-                  </Button>
-                </div>
+                <Button
+                  variant="clay"
+                  size="sm"
+                  onClick={() => {
+                    setEditingPotential(null);
+                    setIsPotentialFormOpen(true);
+                  }}
+                  className="gap-1.5 self-start text-xs font-semibold sm:self-auto"
+                >
+                  <Plus className="size-3.5" /> Tambah Peluang Baru
+                </Button>
               </div>
 
-              {filteredPotentials.length === 0 ? (
-                <div className="rounded-3xl border border-border/80 bg-card p-12 text-center text-sm text-muted-foreground shadow-clay">
-                  {potentialInterests.length === 0
-                    ? "Belum ada pendaftar minat peluang UMKM baru."
-                    : "Tidak ada data minat peluang yang sesuai kriteria."}
+              {potentials.length === 0 ? (
+                <div className="rounded-3xl border border-border/80 bg-card p-10 text-center text-sm text-muted-foreground shadow-clay">
+                  Belum ada daftar peluang usaha yang dibuat. Klik &ldquo;Tambah Peluang Baru&rdquo; untuk menampilkan ide usaha baru di website.
                 </div>
               ) : (
-                <div className="overflow-x-auto rounded-3xl border border-border/80 bg-card shadow-clay">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-border/80 bg-muted/40 font-bold uppercase tracking-wider text-muted-foreground">
-                      <tr>
-                        <th className="px-4 py-3">Pemohon</th>
-                        <th className="px-4 py-3">Kontak</th>
-                        <th className="px-4 py-3">Peluang Desa</th>
-                        <th className="px-4 py-3">Catatan</th>
-                        <th className="px-4 py-3">Tanggal</th>
-                        <th className="px-4 py-3">Status</th>
-                        <th className="px-4 py-3 text-right">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/60">
-                      {filteredPotentials.map((p) => (
-                        <tr key={p.id} className="align-top hover:bg-muted/20">
-                          <td className="px-4 py-3.5 font-semibold text-foreground">{p.fullName}</td>
-                          <td className="px-4 py-3.5">
-                            <div className="inline-flex items-center gap-1 font-semibold text-foreground">
-                              <Phone className="size-3 text-muted-foreground" /> {p.phone}
-                            </div>
-                            {p.email && (
-                              <a
-                                href={`mailto:${p.email}`}
-                                className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground hover:text-primary"
-                              >
-                                <Mail className="size-3" /> {p.email}
-                              </a>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <span className="inline-block rounded bg-secondary px-2 py-0.5 text-[11px] font-bold text-secondary-foreground">
-                              {p.potentialTitle}
-                            </span>
-                          </td>
-                          <td className="max-w-xs px-4 py-3.5">
-                            {p.notes ? (
-                              <p className="line-clamp-3 text-foreground/80" title={p.notes}>
-                                {p.notes}
-                              </p>
-                            ) : (
-                              <span className="text-muted-foreground">-</span>
-                            )}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5 text-muted-foreground">
-                            {formatDate(p.createdAt)}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <select
-                              value={p.status}
-                              disabled={isUpdatingStatus === p.id}
-                              onChange={(e) => handleUpdatePotentialStatus(p.id, e.target.value)}
-                              className="rounded-lg border border-input bg-background px-2 py-1 text-xs font-medium"
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {potentials.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-col justify-between overflow-hidden rounded-3xl border border-border/80 bg-card shadow-clay"
+                    >
+                      <div>
+                        {item.imageUrl ? (
+                          <div className="aspect-[16/9] w-full overflow-hidden bg-muted">
+                            <img
+                              src={item.imageUrl}
+                              alt={item.title}
+                              className="h-full w-full object-cover"
+                              loading="lazy"
+                            />
+                          </div>
+                        ) : (
+                          <div className="flex aspect-[16/9] w-full items-center justify-center bg-amber-500/10 text-amber-700">
+                            <Lightbulb className="size-10 opacity-70" />
+                          </div>
+                        )}
+                        <div className="p-5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                                item.isActive
+                                  ? "bg-emerald-500/15 text-emerald-700"
+                                  : "bg-muted text-muted-foreground"
+                              }`}
                             >
-                              <option value="baru">Baru</option>
-                              <option value="dihubungi">Dihubungi</option>
-                              <option value="selesai">Selesai</option>
-                              <option value="dibatalkan">Dibatalkan</option>
-                            </select>
-                          </td>
-                          <td className="px-4 py-3.5 text-right">
-                            <div className="flex flex-wrap items-center justify-end gap-1.5">
-                              <Button
-                                variant="destructive"
-                                size="sm"
-                                disabled={isUpdatingStatus === p.id}
-                                onClick={() => handleDeletePotentialInterest(p.id, p.fullName, p.potentialTitle)}
-                                className="size-8 p-0"
-                                title="Hapus minat peluang"
-                              >
-                                <Trash2 className="size-3.5" />
-                              </Button>
-                              <AdminContactActions
-                                phone={p.phone}
-                                email={p.email}
-                                preferredContacts={p.preferredContacts}
-                                whatsappMessage={`Halo ${p.fullName}, terima kasih telah menyatakan minat pada peluang ${p.potentialTitle} di Desa Klepu.`}
-                              />
+                              {item.isActive ? "Ditampilkan" : "Disembunyikan"}
+                            </span>
+                            <span className="text-[11px] font-medium text-muted-foreground">
+                              Urutan #{item.sortOrder}
+                            </span>
+                          </div>
+                          <h3 className="mt-2.5 font-display text-base font-extrabold text-foreground">
+                            {item.title}
+                          </h3>
+                          <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+                            {item.description}
+                          </p>
+                          {item.ideas && item.ideas.length > 0 && (
+                            <div className="mt-3 flex flex-wrap gap-1.5">
+                              {item.ideas.slice(0, 3).map((idea) => (
+                                <span
+                                  key={idea}
+                                  className="rounded-lg bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground"
+                                >
+                                  {idea}
+                                </span>
+                              ))}
+                              {item.ideas.length > 3 && (
+                                <span className="text-[11px] text-muted-foreground">
+                                  +{item.ideas.length - 3} ide lain
+                                </span>
+                              )}
                             </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 border-t border-border/60 px-5 py-3">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setEditingPotential(item);
+                            setIsPotentialFormOpen(true);
+                          }}
+                          className="h-8 gap-1 text-xs"
+                        >
+                          <Edit3 className="size-3.5" /> Edit
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          disabled={isUpdatingStatus === item.id}
+                          onClick={() => handleDeletePotential(item.id, item.title)}
+                          className="size-8 p-0"
+                          title="Hapus peluang usaha"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -1395,6 +1870,263 @@ function AdminDashboardPage() {
               )}
             </div>
           )}
+
+          {/* TAB 6: PENGATURAN WEBSITE */}
+          {activeTab === "settings" && (
+            <form onSubmit={handleSaveSiteSettings} className="space-y-6">
+              <div className="rounded-3xl border border-border/80 bg-card p-6 shadow-clay space-y-5">
+                <div>
+                  <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-foreground">
+                    <Settings className="size-5 text-primary" /> Identitas &amp; Informasi Website
+                  </h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Perubahan di sini akan langsung tampil pada header, footer, dan informasi kontak resmi website Lapak UMKM Klepu.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ws-site-name" className="text-xs font-bold">
+                      Nama Website *
+                    </Label>
+                    <Input
+                      id="ws-site-name"
+                      required
+                      value={siteSettings.siteName}
+                      onChange={(e) => setSiteSettings((prev) => ({ ...prev, siteName: e.target.value }))}
+                      placeholder="Lapak UMKM Klepu"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ws-site-tagline" className="text-xs font-bold">
+                      Subjudul / Lokasi Singkat
+                    </Label>
+                    <Input
+                      id="ws-site-tagline"
+                      value={siteSettings.siteTagline}
+                      onChange={(e) => setSiteSettings((prev) => ({ ...prev, siteTagline: e.target.value }))}
+                      placeholder="Desa Klepu · Sooko"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ws-village-url" className="text-xs font-bold">
+                      Link Website Resmi Desa
+                    </Label>
+                    <Input
+                      id="ws-village-url"
+                      value={siteSettings.villageWebsiteUrl}
+                      onChange={(e) => setSiteSettings((prev) => ({ ...prev, villageWebsiteUrl: e.target.value }))}
+                      placeholder="https://klepu-sooko.desa.id/"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ws-village-addr" className="text-xs font-bold">
+                      Alamat Balai Desa / Sekretariat
+                    </Label>
+                    <Input
+                      id="ws-village-addr"
+                      value={siteSettings.villageAddress}
+                      onChange={(e) => setSiteSettings((prev) => ({ ...prev, villageAddress: e.target.value }))}
+                      placeholder="Desa Klepu, Kecamatan Sooko, Ponorogo"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="ws-footer-desc" className="text-xs font-bold">
+                    Deskripsi Singkat di Bagian Bawah (Footer)
+                  </Label>
+                  <Textarea
+                    id="ws-footer-desc"
+                    rows={2}
+                    value={siteSettings.footerDescription}
+                    onChange={(e) => setSiteSettings((prev) => ({ ...prev, footerDescription: e.target.value }))}
+                    placeholder="Etalase UMKM dan peluang kemitraan Desa Klepu..."
+                  />
+                </div>
+
+                <div className="rounded-2xl border border-border bg-muted/20 p-4 space-y-3">
+                  <div>
+                    <p className="text-xs font-bold text-foreground">Ikon Tab Browser (Favicon)</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Ikon kecil yang muncul di sebelah judul tab browser. Disarankan gambar persegi (PNG/JPG/WEBP).
+                    </p>
+                  </div>
+                  <input
+                    ref={faviconInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    onChange={handleUploadFavicon}
+                    className="hidden"
+                  />
+                  <div className="flex flex-wrap items-center gap-4">
+                    <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-background shadow-sm">
+                      <img
+                        src={siteSettings.faviconUrl || "/favicon.png"}
+                        alt="Pratinjau ikon website"
+                        className="size-8 object-contain"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isUploadingFavicon}
+                        onClick={() => faviconInputRef.current?.click()}
+                        className="h-8 gap-1.5 text-xs font-semibold"
+                      >
+                        {isUploadingFavicon ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <ImagePlus className="size-3.5" />
+                        )}
+                        {isUploadingFavicon ? "Mengunggah..." : "Unggah / Ganti Ikon"}
+                      </Button>
+                      {siteSettings.faviconUrl && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={isUploadingFavicon}
+                          onClick={() => setSiteSettings((prev) => ({ ...prev, faviconUrl: "" }))}
+                          className="h-8 text-xs text-muted-foreground hover:text-destructive"
+                        >
+                          Kembalikan Ikon Bawaan
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-border/80 bg-card p-6 shadow-clay space-y-5">
+                <div>
+                  <h2 className="font-display text-base font-extrabold text-foreground">
+                    Kontak &amp; Media Sosial Resmi Desa
+                  </h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Opsional — tampil di footer website agar calon pembeli atau mitra mudah menghubungi pengelola desa.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ws-admin-wa" className="text-xs font-bold">
+                      Nomor WhatsApp Pengelola Desa (Opsional)
+                    </Label>
+                    <Input
+                      id="ws-admin-wa"
+                      value={siteSettings.adminWhatsapp}
+                      onChange={(e) => setSiteSettings((prev) => ({ ...prev, adminWhatsapp: e.target.value }))}
+                      placeholder="0812-3456-7890"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ws-admin-email" className="text-xs font-bold">
+                      Email Resmi Pengelola (Opsional)
+                    </Label>
+                    <Input
+                      id="ws-admin-email"
+                      type="email"
+                      value={siteSettings.adminEmail}
+                      onChange={(e) => setSiteSettings((prev) => ({ ...prev, adminEmail: e.target.value }))}
+                      placeholder="umkm@klepu-sooko.desa.id"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2.5 border-t border-border/60 pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-foreground">Media Sosial &amp; Kanal Resmi (Opsional)</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Bisa diisi username (misal: @umkmklepu) atau link halaman.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setSiteSettings((prev) => ({
+                          ...prev,
+                          socialLinks: [...prev.socialLinks, { platform: "Instagram", value: "" }],
+                        }))
+                      }
+                      className="h-8 gap-1 text-xs"
+                    >
+                      <Plus className="size-3.5" /> Tambah Media Sosial
+                    </Button>
+                  </div>
+
+                  {siteSettings.socialLinks.map((soc, idx) => (
+                    <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-[11rem_1fr_auto] sm:items-center">
+                      <select
+                        value={soc.platform}
+                        onChange={(e) =>
+                          setSiteSettings((prev) => ({
+                            ...prev,
+                            socialLinks: prev.socialLinks.map((row, i) =>
+                              i === idx ? { ...row, platform: e.target.value } : row,
+                            ),
+                          }))
+                        }
+                        className="h-9 rounded-xl border border-input bg-background px-2.5 text-xs font-medium"
+                      >
+                        <option value="Instagram">Instagram</option>
+                        <option value="TikTok">TikTok</option>
+                        <option value="Facebook">Facebook</option>
+                        <option value="YouTube">YouTube</option>
+                        <option value="Shopee">Shopee</option>
+                        <option value="Lainnya">Lainnya</option>
+                      </select>
+                      <Input
+                        value={soc.value}
+                        onChange={(e) =>
+                          setSiteSettings((prev) => ({
+                            ...prev,
+                            socialLinks: prev.socialLinks.map((row, i) =>
+                              i === idx ? { ...row, value: e.target.value } : row,
+                            ),
+                          }))
+                        }
+                        placeholder="Contoh: @lapakklepu atau https://instagram.com/..."
+                        className="h-9 text-xs"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() =>
+                          setSiteSettings((prev) => ({
+                            ...prev,
+                            socialLinks: prev.socialLinks.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        className="size-8 text-muted-foreground hover:text-destructive"
+                        aria-label="Hapus media sosial"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <Button type="submit" variant="clay" disabled={isSavingSettings} className="gap-2 font-bold">
+                  <Save className="size-4" />
+                  {isSavingSettings ? "Menyimpan..." : "Simpan Pengaturan Website"}
+                </Button>
+              </div>
+            </form>
+          )}
+            </div>
+          </div>
         </div>
       </main>
 
@@ -1418,6 +2150,41 @@ function AdminDashboardPage() {
         umkmList={umkms}
         onSubmit={handleSaveMinatForm}
         isSaving={isSavingMinat}
+      />
+
+      <AdminWholesaleFormDialog
+        isOpen={isWholesaleFormOpen}
+        onClose={() => {
+          setIsWholesaleFormOpen(false);
+          setEditingWholesale(null);
+        }}
+        wholesale={editingWholesale}
+        umkmList={umkms}
+        onSubmit={handleSaveWholesaleForm}
+        isSaving={isSavingWholesale}
+      />
+
+      <AdminPotentialFormDialog
+        isOpen={isPotentialFormOpen}
+        onClose={() => {
+          setIsPotentialFormOpen(false);
+          setEditingPotential(null);
+        }}
+        potential={editingPotential}
+        onSubmit={handleSavePotentialForm}
+        isSaving={isSavingPotential}
+      />
+
+      <AdminPotentialInterestFormDialog
+        isOpen={isPotentialInterestFormOpen}
+        onClose={() => {
+          setIsPotentialInterestFormOpen(false);
+          setEditingPotentialInterest(null);
+        }}
+        interest={editingPotentialInterest}
+        potentials={potentials}
+        onSubmit={handleSavePotentialInterestForm}
+        isSaving={isSavingPotentialInterest}
       />
 
       <SiteFooter />
