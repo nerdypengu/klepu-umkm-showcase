@@ -388,6 +388,323 @@ describe("Admin Auth Lifecycle & Full CRUD", () => {
     await serviceClient.from("umkm").delete().eq("id", testUmkmId);
   });
 
+  it("supports admin_save_umkm persistence for extraProducts and detail-parity fields", async () => {
+    const uniqueSuffix = Date.now().toString();
+    const testUmkmId = `UMKM-PARITY-${uniqueSuffix}`;
+    const testSlug = `umkm-parity-${uniqueSuffix}`;
+
+    const fullPayload = {
+      id: testUmkmId,
+      slug: testSlug,
+      name: "Kopi Klepu Test",
+      owner: "Pak Ahmad",
+      category: "Kopi",
+      product: "Kopi Bubuk Liberika 200g",
+      summary: "Ringkasan uji lengkap untuk semua field detail.",
+      activeStatus: "Aktif",
+      readiness: "Siap berkembang",
+      investment: "Rp10 Juta",
+      investmentUse: ["Mesin roasting"],
+      market: "Toko oleh-oleh Ponorogo",
+      marketNote: "Pasar ekspor rintisan",
+      opportunityContext: "Permintaan kopi desa meningkat tiap tahun.",
+      opportunities: [{ title: "Kemas ulang", summary: "Varian 100g & 250g" }],
+      risks: ["Cuaca panen"],
+      mitigations: ["Gudang kedap udara"],
+      prerequisites: ["Izin P-IRT aktif", "Kemasan berstandar pangan"],
+      potentials: ["Ekspansi kafe kota", "Suplai hotel"],
+      gaps: ["Belum ada mesin grinder industri"],
+      facts: [{ label: "Berdiri sejak", value: "2020" }],
+      operations: [{ label: "Kapasitas", value: "50 kg/bulan" }],
+      roles: [
+        { label: "Peran Pengelola", value: "Produksi & sangrai harian" },
+        { label: "Peran Mitra", value: "Pemasaran & distribusi" },
+      ],
+      priorityRank: 2,
+      priorityTotal: 6,
+      prioritySummary: "Prioritas tinggi karena bahan baku lokal melimpah.",
+      score: { market: 18, finance: 16, materials: 19, technology: 15, distribution: 17 },
+      wholesaleInfo: {
+        isAvailable: true,
+        minOrder: 10,
+        minOrderUnit: "bungkus",
+        pricePerUnit: 15000,
+        priceDisplay: "Rp15.000 / bungkus",
+        tiers: [{ minQty: 50, price: 13000, label: "Reseller 50+" }],
+        packagingOptions: ["Pouch Ziplock"],
+        notes: "Kirim tiap hari Senin & Kamis.",
+      },
+      extraProducts: [
+        {
+          id: `ep-${uniqueSuffix}-1`,
+          name: "Biji Kopi Sangrai Utuh 500g",
+          description: "Roasted bean siap giling untuk kafe.",
+          price: "Rp55.000",
+          unit: "bungkus",
+          stockStatus: "ready",
+          stockQuantity: 30,
+          wholesalePrice: "Rp48.000",
+          wholesaleMinOrder: "Minimal 5 bungkus",
+        },
+      ],
+      socialLinks: [
+        { platform: "Instagram", value: "@kopikrewengklepu" },
+        { platform: "Shopee", value: "https://shopee.co.id/kopikreweng" },
+      ],
+    };
+
+    const { error: saveErr } = await anonClient.rpc("admin_save_umkm", {
+      p_admin_token: adminToken,
+      p_id: testUmkmId,
+      p_slug: testSlug,
+      p_data: fullPayload,
+      p_sort_order: 100,
+    });
+    expect(saveErr).toBeNull();
+
+    const { data: row, error: fetchErr } = await anonClient
+      .from("umkm")
+      .select("data")
+      .eq("id", testUmkmId)
+      .single();
+    expect(fetchErr).toBeNull();
+    const saved = row?.data as Record<string, unknown>;
+    expect(saved["opportunityContext"]).toBe("Permintaan kopi desa meningkat tiap tahun.");
+    expect(saved["prerequisites"]).toEqual(["Izin P-IRT aktif", "Kemasan berstandar pangan"]);
+    expect(saved["potentials"]).toEqual(["Ekspansi kafe kota", "Suplai hotel"]);
+    expect(saved["gaps"]).toEqual(["Belum ada mesin grinder industri"]);
+    expect(typeof saved["priorityRank"]).toBe("number");
+    expect(Number(saved["priorityTotal"])).toBeGreaterThanOrEqual(1);
+    expect(saved["prioritySummary"]).toBe("Prioritas tinggi karena bahan baku lokal melimpah.");
+
+    const savedWholesale = saved["wholesaleInfo"] as Record<string, unknown>;
+    expect(savedWholesale["notes"]).toBe("Kirim tiap hari Senin & Kamis.");
+    expect(Array.isArray(savedWholesale["tiers"])).toBe(true);
+
+    const savedExtras = saved["extraProducts"] as Array<Record<string, unknown>>;
+    expect(savedExtras).toHaveLength(1);
+    expect(savedExtras[0]?.["name"]).toBe("Biji Kopi Sangrai Utuh 500g");
+    expect(savedExtras[0]?.["wholesalePrice"]).toBe("Rp48.000");
+
+    const savedSocials = saved["socialLinks"] as Array<Record<string, unknown>>;
+    expect(savedSocials).toHaveLength(2);
+    expect(savedSocials[0]?.["platform"]).toBe("Instagram");
+    expect(savedSocials[0]?.["value"]).toBe("@kopikrewengklepu");
+
+    await anonClient.rpc("admin_remove_umkm_record", { p_admin_token: adminToken, p_id: testUmkmId });
+    await serviceClient.from("umkm").delete().eq("id", testUmkmId);
+  });
+
+  it("supports admin CRUD for umkm_potentials (create, list, update, delete) with auth guard", async () => {
+    const uniqueSuffix = Date.now().toString();
+    const { error: unauthErr } = await anonClient.rpc("admin_save_potential", {
+      p_admin_token: "invalid-token",
+      p_id: null,
+      p_slug: null,
+      p_title: "Unauthorized Potential",
+      p_description: "Should fail",
+      p_image_url: null,
+      p_ideas: ["Ide 1"],
+      p_sort_order: 1,
+      p_is_active: true,
+    });
+    expect(unauthErr).not.toBeNull();
+
+    const { data: created, error: createErr } = await anonClient.rpc("admin_save_potential", {
+      p_admin_token: adminToken,
+      p_id: null,
+      p_slug: `peluang-test-${uniqueSuffix}`,
+      p_title: `Budidaya Madu Test ${uniqueSuffix}`,
+      p_description: "Potensi madu klanceng pekarangan warga Desa Klepu.",
+      p_image_url: null,
+      p_ideas: ["Madu Botol 250ml", "Propolis Tetes"],
+      p_sort_order: 5,
+      p_is_active: true,
+    });
+    expect(createErr).toBeNull();
+    const createdId = (created as Record<string, unknown>)?.["id"] as string;
+    expect(createdId).toBeTruthy();
+
+    const { data: allPotentials, error: listErr } = await anonClient.rpc("admin_get_all_potentials", {
+      p_admin_token: adminToken,
+    });
+    expect(listErr).toBeNull();
+    const listArr = allPotentials as Array<Record<string, unknown>>;
+    expect(listArr.some((item) => item["id"] === createdId)).toBe(true);
+
+    const { error: updateErr } = await anonClient.rpc("admin_save_potential", {
+      p_admin_token: adminToken,
+      p_id: createdId,
+      p_slug: `peluang-test-${uniqueSuffix}`,
+      p_title: `Budidaya Madu Test Updated ${uniqueSuffix}`,
+      p_description: "Deskripsi diperbarui oleh admin.",
+      p_image_url: null,
+      p_ideas: ["Madu Botol 500ml"],
+      p_sort_order: 2,
+      p_is_active: false,
+    });
+    expect(updateErr).toBeNull();
+
+    const { data: afterUpdate } = await anonClient.rpc("admin_get_all_potentials", {
+      p_admin_token: adminToken,
+    });
+    const updatedRow = (afterUpdate as Array<Record<string, unknown>>).find((p) => p["id"] === createdId);
+    expect(updatedRow?.["title"]).toBe(`Budidaya Madu Test Updated ${uniqueSuffix}`);
+    expect(updatedRow?.["isActive"]).toBe(false);
+
+    const { error: delErr } = await anonClient.rpc("admin_delete_potential", {
+      p_admin_token: adminToken,
+      p_id: createdId,
+    });
+    expect(delErr).toBeNull();
+  });
+
+  it("supports admin manual create, update, and delete on potential_interests", async () => {
+    const { data: created, error: createErr } = await anonClient.rpc("admin_create_potential_interest", {
+      p_admin_token: adminToken,
+      p_full_name: "Bu Sari Admin Entry",
+      p_phone: "081234567890",
+      p_potential_id: null,
+      p_potential_title: "Wisata Petik Kopi",
+      p_email: "sari@example.com",
+      p_notes: "Datang langsung ke balai desa",
+      p_status: "baru",
+      p_preferred_contacts: ["whatsapp", "phone"],
+    });
+    expect(createErr).toBeNull();
+    const interestId = (created as Record<string, unknown>)?.["id"] as string;
+    expect(interestId).toBeTruthy();
+
+    const { error: updateErr } = await anonClient.rpc("admin_update_potential_interest", {
+      p_admin_token: adminToken,
+      p_interest_id: interestId,
+      p_full_name: "Bu Sari Admin Entry (Updated)",
+      p_phone: "081234567899",
+      p_potential_id: null,
+      p_potential_title: "Wisata Petik Kopi & Edukasi",
+      p_email: null,
+      p_notes: "Siap mulai bulan depan",
+      p_status: "dihubungi",
+      p_preferred_contacts: ["whatsapp"],
+    });
+    expect(updateErr).toBeNull();
+
+    const { data: allInterests } = await anonClient.rpc("get_all_potential_interests", {
+      p_admin_token: adminToken,
+    });
+    const row = (allInterests as Array<Record<string, unknown>>).find((i) => i["id"] === interestId);
+    expect(row?.["fullName"]).toBe("Bu Sari Admin Entry (Updated)");
+    expect(row?.["status"]).toBe("dihubungi");
+
+    const { error: delErr } = await anonClient.rpc("admin_delete_potential_interest", {
+      p_admin_token: adminToken,
+      p_interest_id: interestId,
+    });
+    expect(delErr).toBeNull();
+  });
+
+  it("supports admin manual create, update (with multiple items), and delete on wholesale_requests", async () => {
+    const { data: created, error: createErr } = await anonClient.rpc("admin_create_wholesale_request", {
+      p_admin_token: adminToken,
+      p_requester_type: "organisasi",
+      p_full_name: "Pak Joko Grosir",
+      p_phone: "081355556666",
+      p_items: [
+        { umkmId: "UMKM-002", productName: "Kopi Kreweng 200g (Kopi Kreweng)", quantity: 20, unit: "pcs" },
+      ],
+      p_organization_name: "Toko Oleh-oleh Jaya",
+      p_email: null,
+      p_notes: "Order manual via WA",
+      p_status: "baru",
+      p_preferred_contacts: ["whatsapp"],
+    });
+    expect(createErr).toBeNull();
+    const reqId = (created as Record<string, unknown>)?.["id"] as string;
+    expect(reqId).toBeTruthy();
+
+    const { error: updateErr } = await anonClient.rpc("admin_update_wholesale_request", {
+      p_admin_token: adminToken,
+      p_request_id: reqId,
+      p_requester_type: "organisasi",
+      p_full_name: "Pak Joko Grosir",
+      p_phone: "081355556666",
+      p_items: [
+        { umkmId: "UMKM-002", productName: "Kopi Kreweng 200g (Kopi Kreweng)", quantity: 25, unit: "pcs" },
+        { umkmId: "UMKM-002", productName: "Biji Kopi Sangrai (Kopi Kreweng)", quantity: 10, unit: "kg" },
+      ],
+      p_organization_name: "Toko Oleh-oleh Jaya Sentosa",
+      p_email: "joko@example.com",
+      p_notes: "Ditambah 10kg biji sangrai",
+      p_status: "dihubungi",
+      p_preferred_contacts: ["whatsapp", "email"],
+    });
+    expect(updateErr).toBeNull();
+
+    const { data: allWholesales } = await anonClient.rpc("get_all_wholesale_requests", {
+      p_admin_token: adminToken,
+    });
+    const row = (allWholesales as Array<Record<string, unknown>>).find((w) => w["id"] === reqId);
+    expect(row?.["status"]).toBe("dihubungi");
+    expect(row?.["organizationName"]).toBe("Toko Oleh-oleh Jaya Sentosa");
+    expect((row?.["items"] as Array<unknown>)?.length).toBe(2);
+
+    const { error: delErr } = await anonClient.rpc("admin_delete_wholesale_request", {
+      p_admin_token: adminToken,
+      p_request_id: reqId,
+    });
+    expect(delErr).toBeNull();
+  });
+
+  it("supports admin_save_site_settings with auth guard and public read", async () => {
+    const { error: unauthErr } = await anonClient.rpc("admin_save_site_settings", {
+      p_admin_token: "invalid-token",
+      p_site_name: "Blocked",
+      p_site_tagline: "Blocked",
+      p_village_website_url: "https://klepu-sooko.desa.id/",
+    });
+    expect(unauthErr).not.toBeNull();
+
+    const { error: saveErr } = await anonClient.rpc("admin_save_site_settings", {
+      p_admin_token: adminToken,
+      p_site_name: "Lapak UMKM Klepu Test",
+      p_site_tagline: "Desa Klepu · Sooko",
+      p_village_website_url: "https://klepu-sooko.desa.id/",
+      p_admin_whatsapp: "0812-0000-1111",
+      p_admin_email: "admin@klepu.id",
+      p_village_address: "Balai Desa Klepu",
+      p_footer_description: "Deskripsi uji footer.",
+      p_favicon_url: "https://example.com/custom-icon.png",
+      p_social_links: [{ platform: "Instagram", value: "@lapakklepu" }],
+    });
+    expect(saveErr).toBeNull();
+
+    const { data: settingsRow, error: readErr } = await (anonClient.from as unknown as (t: string) => {
+      select: (c: string) => { eq: (k: string, v: string) => { single: () => Promise<{ data: Record<string, unknown> | null; error: unknown }> } };
+    })("site_settings")
+      .select("site_name, admin_whatsapp, favicon_url, social_links")
+      .eq("id", "default")
+      .single();
+    expect(readErr).toBeNull();
+    expect(settingsRow?.["site_name"]).toBe("Lapak UMKM Klepu Test");
+    expect(settingsRow?.["admin_whatsapp"]).toBe("0812-0000-1111");
+    expect(settingsRow?.["favicon_url"]).toBe("https://example.com/custom-icon.png");
+
+    // Restore default seed values
+    await anonClient.rpc("admin_save_site_settings", {
+      p_admin_token: adminToken,
+      p_site_name: "Lapak UMKM Klepu",
+      p_site_tagline: "Desa Klepu · Sooko",
+      p_village_website_url: "https://klepu-sooko.desa.id/",
+      p_admin_whatsapp: "",
+      p_admin_email: "",
+      p_village_address: "Desa Klepu, Kecamatan Sooko, Kabupaten Ponorogo, Jawa Timur",
+      p_footer_description:
+        "Etalase UMKM dan peluang kemitraan Desa Klepu, Kecamatan Sooko, Kabupaten Ponorogo, Jawa Timur.",
+      p_favicon_url: "",
+      p_social_links: [],
+    });
+  });
+
   it("revokes session token cleanly on logout", async () => {
     const { error: logoutErr } = await anonClient.rpc("logout_user", { p_token: adminToken });
     expect(logoutErr).toBeNull();
