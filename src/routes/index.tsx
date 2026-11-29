@@ -14,6 +14,7 @@ import { UmkmSummarySection } from "@/components/umkm-summary-section";
 import { PotentialsSection } from "@/components/potentials-section";
 import { PartnerStepsSection } from "@/components/partner-steps-section";
 import { fetchPotentials } from "@/lib/potentials.functions";
+import { fetchSiteSettings } from "@/lib/site-settings.functions";
 import heroImage from "@/assets/klepu-hero.jpg";
 import { type Category, type Umkm } from "@/lib/umkm-data";
 import { fetchUmkmList } from "@/lib/umkm.functions";
@@ -33,24 +34,53 @@ export const Route = createFileRoute("/")({
     ],
   }),
   loader: async () => {
-    const [umkmList, potentials] = await Promise.all([fetchUmkmList(), fetchPotentials()]);
-    return { umkmList, potentials };
+    const [umkmList, potentials, siteSettings] = await Promise.all([
+      fetchUmkmList(),
+      fetchPotentials(),
+      fetchSiteSettings(),
+    ]);
+    return { umkmList, potentials, siteSettings };
   },
   errorComponent: () => <div className="p-10 text-center">Data UMKM belum dapat dimuat. Coba muat ulang halaman.</div>,
   component: HomePage,
 });
 
 const categories = ["Semua", "Kopi", "Herbal", "Makanan", "Kerajinan", "Kuliner"] as const;
+const ITEMS_PER_PAGE = 6;
 
 function HomePage() {
-  const { umkmList, potentials } = Route.useLoaderData();
+  const { umkmList, potentials, siteSettings } = Route.useLoaderData();
   const [category, setCategory] = useState<(typeof categories)[number]>("Semua");
-  const filtered = useMemo(() => category === "Semua" ? umkmList : umkmList.filter((item) => item.category === category as Category), [category, umkmList]);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const filtered = useMemo(
+    () => (category === "Semua" ? umkmList : umkmList.filter((item) => item.category === (category as Category))),
+    [category, umkmList],
+  );
   const activeCategoryCount = useMemo(() => new Set(umkmList.map((item) => item.category)).size, [umkmList]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [category]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginated = useMemo(() => {
+    const start = (safePage - 1) * ITEMS_PER_PAGE;
+    return filtered.slice(start, start + ITEMS_PER_PAGE);
+  }, [filtered, safePage]);
+
+  const goToPage = (page: number) => {
+    const next = Math.min(Math.max(1, page), totalPages);
+    setCurrentPage(next);
+    if (typeof document !== "undefined") {
+      document.getElementById("umkm")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background text-foreground antialiased">
-      <SiteHeader />
+      <SiteHeader settings={siteSettings} />
       <main>
         <SectionBackdrop variant="hero">
         <section id="beranda" className="mx-auto max-w-6xl px-5 pb-12 pt-10 sm:px-6 lg:pt-14">
@@ -64,13 +94,13 @@ function HomePage() {
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <Button asChild variant="clay" size="lg"><Link to="/" hash="umkm">Jelajahi UMKM <ArrowRight /></Link></Button>
-                <Button asChild variant="outline" size="lg" className="h-11 rounded-2xl shadow-clay"><a href="https://klepu-sooko.desa.id/" target="_blank" rel="noreferrer">Kunjungi Website Desa <ArrowUpRight /></a></Button>
+                <Button asChild variant="outline" size="lg" className="h-11 rounded-2xl shadow-clay"><a href={siteSettings.villageWebsiteUrl} target="_blank" rel="noreferrer">Kunjungi Website Desa <ArrowUpRight /></a></Button>
               </div>
               <div className="mt-9 grid max-w-xl grid-cols-2 gap-4 sm:grid-cols-3">
                 {[
                   [String(umkmList.length), "UMKM aktif"],
                   [String(activeCategoryCount), "Kategori produk"],
-                  ["17", "Potensi desa"],
+                  [String(potentials.length), "Peluang usaha"],
                 ].map(([value, label]) => (
                   <div key={label} className="rounded-3xl bg-card px-5 py-4 shadow-clay">
                     <p className="font-display text-3xl font-extrabold text-primary">{value}</p>
@@ -107,10 +137,52 @@ function HomePage() {
             </div>
           </Reveal>
           <div className="mt-9 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((item, index) => (
+            {paginated.map((item, index) => (
               <Reveal key={item.id} delay={(index % 3) * 90} className="h-full"><UmkmCard item={item} /></Reveal>
             ))}
           </div>
+
+          {totalPages > 1 && (
+            <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-border/60 pt-6 sm:flex-row">
+              <p className="text-xs font-medium text-muted-foreground">
+                Menampilkan {(safePage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(safePage * ITEMS_PER_PAGE, filtered.length)} dari {filtered.length} UMKM
+              </p>
+              <nav aria-label="Navigasi halaman UMKM" className="flex flex-wrap items-center justify-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={safePage <= 1}
+                  onClick={() => goToPage(safePage - 1)}
+                  className="gap-1 rounded-xl px-3 text-xs"
+                >
+                  <ChevronLeft className="size-3.5" /> Sebelumnya
+                </Button>
+                {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((page) => (
+                  <Button
+                    key={page}
+                    type="button"
+                    size="sm"
+                    variant={page === safePage ? "clay" : "outline"}
+                    onClick={() => goToPage(page)}
+                    className={cn("size-8 rounded-xl p-0 text-xs font-bold", page !== safePage && "shadow-none")}
+                  >
+                    {page}
+                  </Button>
+                ))}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={safePage >= totalPages}
+                  onClick={() => goToPage(safePage + 1)}
+                  className="gap-1 rounded-xl px-3 text-xs"
+                >
+                  Berikutnya <ChevronRight className="size-3.5" />
+                </Button>
+              </nav>
+            </div>
+          )}
         </section>
         </SectionBackdrop>
 
@@ -128,7 +200,7 @@ function HomePage() {
 
         <VillageBanner />
       </main>
-      <SiteFooter />
+      <SiteFooter settings={siteSettings} />
     </div>
   );
 }

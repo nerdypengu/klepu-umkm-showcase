@@ -5,6 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { BookmarksDrawer } from "@/components/bookmarks-drawer";
 import { useAuth } from "@/lib/auth-context";
+import {
+  DEFAULT_SITE_SETTINGS,
+  fetchSiteSettings,
+  type SiteSettings,
+} from "@/lib/site-settings.functions";
 import { cn } from "@/lib/utils";
 
 const navItems = [
@@ -15,6 +20,28 @@ const navItems = [
 ] as const;
 
 const VILLAGE_URL = "https://klepu-sooko.desa.id/";
+
+function useResolvedSiteSettings(override?: SiteSettings): SiteSettings {
+  const [loaded, setLoaded] = React.useState<SiteSettings | null>(override ?? null);
+
+  React.useEffect(() => {
+    if (override) {
+      setLoaded(override);
+      return;
+    }
+    let cancelled = false;
+    fetchSiteSettings()
+      .then((res) => {
+        if (!cancelled) setLoaded(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [override]);
+
+  return loaded ?? DEFAULT_SITE_SETTINGS;
+}
 
 // Highlights the nav link of the home-page section currently in view.
 function useActiveSection(enabled: boolean) {
@@ -78,7 +105,8 @@ function ScrollProgress() {
   );
 }
 
-export function SiteHeader() {
+export function SiteHeader({ settings: settingsProp }: { settings?: SiteSettings } = {}) {
+  const settings = useResolvedSiteSettings(settingsProp);
   const pathname = useLocation({ select: (location) => location.pathname });
   const active = useActiveSection(pathname === "/");
   const showBookmarks = !pathname.startsWith("/admin") && !pathname.startsWith("/login");
@@ -86,13 +114,13 @@ export function SiteHeader() {
   return (
     <header className="site-header sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-5 sm:px-6">
-        <Link to="/" className="flex shrink-0 items-center gap-3" aria-label="Lapak UMKM Klepu, beranda">
+        <Link to="/" className="flex shrink-0 items-center gap-3" aria-label={`${settings.siteName}, beranda`}>
           <span className="grid size-10 place-items-center rounded-2xl bg-primary font-display text-lg font-extrabold text-primary-foreground shadow-clay-dark">
-            K
+            {(settings.siteName.trim().charAt(0) || "K").toUpperCase()}
           </span>
           <span className="leading-tight">
-            <span className="block font-display text-base font-bold">Lapak UMKM Klepu</span>
-            <span className="block text-xs text-muted-foreground">Desa Klepu · Sooko</span>
+            <span className="block font-display text-base font-bold">{settings.siteName}</span>
+            <span className="block text-xs text-muted-foreground">{settings.siteTagline}</span>
           </span>
         </Link>
 
@@ -146,7 +174,7 @@ export function SiteHeader() {
                   </SheetClose>
                 ))}
                 <a
-                  href={VILLAGE_URL}
+                  href={settings.villageWebsiteUrl || VILLAGE_URL}
                   target="_blank"
                   rel="noreferrer"
                   className="flex items-center gap-1 border-b border-border/70 py-3 text-sm font-semibold text-muted-foreground hover:text-primary"
@@ -195,7 +223,14 @@ function AccountControls({ stacked = false }: { stacked?: boolean }) {
   );
 }
 
-export function SiteFooter({ compact = false }: { compact?: boolean }) {
+export function SiteFooter({
+  compact = false,
+  settings: settingsProp,
+}: {
+  compact?: boolean;
+  settings?: SiteSettings;
+} = {}) {
+  const settings = useResolvedSiteSettings(settingsProp);
   const year = new Date().getFullYear();
 
   return (
@@ -203,15 +238,47 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
       {!compact && (
         <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
           <div>
-            <Link to="/" className="flex items-center gap-3" aria-label="Lapak UMKM Klepu, beranda">
+            <Link to="/" className="flex items-center gap-3" aria-label={`${settings.siteName}, beranda`}>
               <span className="grid size-10 place-items-center rounded-2xl bg-primary font-display text-lg font-extrabold text-primary-foreground shadow-clay-dark">
-                K
+                {(settings.siteName.trim().charAt(0) || "K").toUpperCase()}
               </span>
-              <span className="font-display text-base font-bold">Lapak UMKM Klepu</span>
+              <span className="font-display text-base font-bold">{settings.siteName}</span>
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-foreground/75">
-              Etalase UMKM dan peluang kemitraan Desa Klepu, Kecamatan Sooko, Kabupaten Ponorogo, Jawa Timur.
+              {settings.footerDescription}
             </p>
+            {(settings.adminWhatsapp || settings.adminEmail || settings.villageAddress) && (
+              <div className="mt-3 space-y-1 text-xs text-foreground/70">
+                {settings.villageAddress && <p>{settings.villageAddress}</p>}
+                {settings.adminWhatsapp && <p>WhatsApp Pengelola: {settings.adminWhatsapp}</p>}
+                {settings.adminEmail && <p>Email: {settings.adminEmail}</p>}
+              </div>
+            )}
+            {settings.socialLinks.length > 0 && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {settings.socialLinks.map((soc, idx) => {
+                  const isUrl = /^https?:\/\//i.test(soc.value.trim());
+                  return isUrl ? (
+                    <a
+                      key={`${soc.platform}-${idx}`}
+                      href={soc.value.trim()}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg border border-primary/25 bg-background px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/5"
+                    >
+                      {soc.platform}
+                    </a>
+                  ) : (
+                    <span
+                      key={`${soc.platform}-${idx}`}
+                      className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground/80"
+                    >
+                      <strong className="text-primary">{soc.platform}:</strong> {soc.value}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <FooterColumn title="Jelajahi">
@@ -226,7 +293,12 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
             <Link to="/login" className="hover:text-primary">
               Login Pengelola
             </Link>
-            <a href={VILLAGE_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-primary">
+            <a
+              href={settings.villageWebsiteUrl || VILLAGE_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 hover:text-primary"
+            >
               Website Desa Klepu <ArrowUpRight className="size-3.5" />
             </a>
           </FooterColumn>
@@ -235,7 +307,7 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
 
       <div className={cn(!compact && "border-t border-border/70")}>
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-5 text-xs text-foreground/70 sm:px-6 md:flex-row md:items-center md:justify-between">
-          <p>&copy; {year} Lapak UMKM Desa Klepu. Hak cipta dilindungi.</p>
+          <p>&copy; {year} {settings.siteName}. Hak cipta dilindungi.</p>
           <p className="md:text-right">Perkiraan modal dan hasil usaha bersifat gambaran awal, bukan jaminan keuntungan pasti.</p>
         </div>
       </div>

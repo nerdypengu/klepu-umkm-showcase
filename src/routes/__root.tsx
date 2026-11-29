@@ -14,6 +14,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AuthProvider } from "../lib/auth-context";
 import { BookmarksProvider } from "../lib/bookmarks";
 import { Toaster } from "../components/ui/sonner";
+import { fetchSiteSettings } from "../lib/site-settings.functions";
 
 function NotFoundComponent() {
   return (
@@ -122,6 +123,16 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  useEffect(() => {
+    fetchSiteSettings()
+      .then((settings) => {
+        if (!settings.faviconUrl) return;
+        const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+        if (link) link.href = settings.faviconUrl;
+      })
+      .catch(() => {});
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
