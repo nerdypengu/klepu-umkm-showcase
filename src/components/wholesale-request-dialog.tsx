@@ -26,9 +26,43 @@ import { cn } from "@/lib/utils";
 
 const units = ["pcs", "kemasan", "kg", "liter", "dus"] as const;
 
+interface ProductChoice {
+  choiceKey: string;
+  umkmId: string;
+  productName: string;
+  label: string;
+  unit?: string;
+}
+
+function buildProductChoices(umkmList: Umkm[]): ProductChoice[] {
+  const choices: ProductChoice[] = [];
+  for (const item of umkmList) {
+    const mainName = `${item.product} (${item.name})`;
+    choices.push({
+      choiceKey: `main::${item.id}`,
+      umkmId: item.id,
+      productName: mainName,
+      label: mainName,
+    });
+    for (const extra of item.extraProducts ?? []) {
+      const extraLabel = `${extra.name} (${item.name})`;
+      choices.push({
+        choiceKey: `extra::${item.id}::${extra.id}`,
+        umkmId: item.id,
+        productName: extraLabel,
+        label: `${extraLabel} — Produk Tambahan`,
+        ...(extra.unit ? { unit: extra.unit } : {}),
+      });
+    }
+  }
+  return choices;
+}
+
 interface ItemRow {
   key: number;
+  choiceKey: string;
   umkmId: string;
+  productName: string;
   quantity: string;
   unit: string;
 }
@@ -38,16 +72,52 @@ const selectClass = "w-full rounded-xl border border-input bg-background px-3 py
 export function WholesaleRequestDialog({
   umkmList,
   initialUmkmId,
+  initialProductName,
   initialQty,
   initialUnit,
   trigger,
 }: {
   umkmList: Umkm[];
   initialUmkmId?: string;
+  initialProductName?: string;
   initialQty?: number;
   initialUnit?: string;
   trigger?: React.ReactNode;
 }) {
+  const productChoices = React.useMemo(() => buildProductChoices(umkmList), [umkmList]);
+
+  const buildInitialRow = React.useCallback(
+    (rowKey: number): ItemRow => {
+      if (initialUmkmId) {
+        const matched =
+          (initialProductName
+            ? productChoices.find(
+                (c) => c.umkmId === initialUmkmId && c.productName === initialProductName,
+              )
+            : undefined) ?? productChoices.find((c) => c.choiceKey === `main::${initialUmkmId}`);
+        if (matched) {
+          return {
+            key: rowKey,
+            choiceKey: matched.choiceKey,
+            umkmId: matched.umkmId,
+            productName: matched.productName,
+            quantity: initialQty ? String(initialQty) : "",
+            unit: initialUnit || matched.unit || "pcs",
+          };
+        }
+      }
+      return {
+        key: rowKey,
+        choiceKey: "",
+        umkmId: "",
+        productName: "",
+        quantity: initialQty ? String(initialQty) : "",
+        unit: initialUnit || "pcs",
+      };
+    },
+    [initialProductName, initialQty, initialUmkmId, initialUnit, productChoices],
+  );
+
   const [open, setOpen] = React.useState(false);
   const [requesterType, setRequesterType] = React.useState<"personal" | "organisasi">("personal");
   const [fullName, setFullName] = React.useState("");
@@ -57,14 +127,7 @@ export function WholesaleRequestDialog({
   const [preferredContacts, setPreferredContacts] = React.useState<ContactMethod[]>(["whatsapp"]);
   const [notes, setNotes] = React.useState("");
   const [honeypot, setHoneypot] = React.useState("");
-  const [items, setItems] = React.useState<ItemRow[]>([
-    {
-      key: 0,
-      umkmId: initialUmkmId || "",
-      quantity: initialQty ? String(initialQty) : "",
-      unit: initialUnit || "pcs",
-    },
-  ]);
+  const [items, setItems] = React.useState<ItemRow[]>(() => [buildInitialRow(0)]);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submittedId, setSubmittedId] = React.useState<string | null>(null);
   const [isSuccess, setIsSuccess] = React.useState(false);
@@ -75,7 +138,23 @@ export function WholesaleRequestDialog({
 
   const updateItem = (key: number, patch: Partial<ItemRow>) =>
     setItems((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
-  const addItem = () => setItems((rows) => [...rows, { key: nextKey.current++, umkmId: "", quantity: "", unit: "pcs" }]);
+  const selectChoice = (key: number, choiceKey: string) => {
+    const found = productChoices.find((c) => c.choiceKey === choiceKey);
+    if (!found) {
+      updateItem(key, { choiceKey: "", umkmId: "", productName: "" });
+      return;
+    }
+    updateItem(key, {
+      choiceKey: found.choiceKey,
+      umkmId: found.umkmId,
+      productName: found.productName,
+    });
+  };
+  const addItem = () =>
+    setItems((rows) => [
+      ...rows,
+      { key: nextKey.current++, choiceKey: "", umkmId: "", productName: "", quantity: "", unit: "pcs" },
+    ]);
   const removeItem = (key: number) => setItems((rows) => rows.filter((row) => row.key !== key));
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -113,7 +192,7 @@ export function WholesaleRequestDialog({
       return;
     }
 
-    const filled = items.filter((row) => row.umkmId);
+    const filled = items.filter((row) => row.umkmId && row.productName);
     if (filled.length === 0) {
       setError("Pilih minimal satu produk yang dibutuhkan.");
       return;
@@ -133,15 +212,12 @@ export function WholesaleRequestDialog({
         email: email.trim() || null,
         preferredContacts,
         notes: notes.trim() || null,
-        items: filled.map((row) => {
-          const umkm = umkmList.find((item) => item.id === row.umkmId);
-          return {
-            umkmId: row.umkmId,
-            productName: umkm ? `${umkm.product} (${umkm.name})` : row.umkmId,
-            quantity: Number(row.quantity),
-            unit: row.unit,
-          };
-        }),
+        items: filled.map((row) => ({
+          umkmId: row.umkmId,
+          productName: row.productName,
+          quantity: Number(row.quantity),
+          unit: row.unit,
+        })),
       },
     });
     setIsSubmitting(false);
@@ -167,14 +243,7 @@ export function WholesaleRequestDialog({
       setPreferredContacts(["whatsapp"]);
       setNotes("");
       setHoneypot("");
-      setItems([
-        {
-          key: nextKey.current++,
-          umkmId: initialUmkmId || "",
-          quantity: initialQty ? String(initialQty) : "",
-          unit: initialUnit || "pcs",
-        },
-      ]);
+      setItems([buildInitialRow(nextKey.current++)]);
     }
   };
 
@@ -351,14 +420,14 @@ export function WholesaleRequestDialog({
                   <div key={row.key} className="grid grid-cols-[1fr_5rem_5.5rem_auto] items-center gap-2">
                     <select
                       aria-label={`Produk ${index + 1}`}
-                      value={row.umkmId}
-                      onChange={(e) => updateItem(row.key, { umkmId: e.target.value })}
+                      value={row.choiceKey}
+                      onChange={(e) => selectChoice(row.key, e.target.value)}
                       className={selectClass}
                     >
                       <option value="">Pilih produk</option>
-                      {umkmList.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.product} ({item.name})
+                      {productChoices.map((choice) => (
+                        <option key={choice.choiceKey} value={choice.choiceKey}>
+                          {choice.label}
                         </option>
                       ))}
                     </select>
@@ -378,6 +447,9 @@ export function WholesaleRequestDialog({
                       onChange={(e) => updateItem(row.key, { unit: e.target.value })}
                       className={selectClass}
                     >
+                      {row.unit && !(units as readonly string[]).includes(row.unit) && (
+                        <option value={row.unit}>{row.unit}</option>
+                      )}
                       {units.map((unit) => (
                         <option key={unit} value={unit}>
                           {unit}

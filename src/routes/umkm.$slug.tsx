@@ -29,6 +29,7 @@ import { useBookmarks } from "@/lib/bookmarks";
 import { toast } from "sonner";
 import { AjukanMinatDialog } from "@/components/ajukan-minat-dialog";
 import { WholesaleRequestDialog } from "@/components/wholesale-request-dialog";
+import { buildCustomWaUrl } from "@/lib/contact-utils";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/umkm/$slug")({
@@ -206,9 +207,9 @@ function UmkmDetailPage() {
             {item.whatsapp && activeTab === "produk" && (
               <Button
                 asChild
-                variant="clay"
+                variant="default"
                 size="sm"
-                className="hidden md:inline-flex gap-2 font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-clay"
+                className="hidden md:inline-flex gap-2 rounded-2xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
               >
                 <a
                   href={`${item.whatsapp}&text=${encodeURIComponent(`Halo ${item.owner || "Pengelola"}, saya melihat produk ${item.product || item.name} di web Desa Klepu dan ingin bertanya informasi pemesanan.`)}`}
@@ -352,13 +353,22 @@ function UmkmDetailPage() {
                               </ul>
                             </div>
                           )}
+
+                          {item.wholesaleInfo.notes && (
+                            <p className="mt-4 rounded-xl border border-border/70 bg-background/80 p-3 text-xs leading-relaxed text-muted-foreground">
+                              <strong className="text-foreground">Catatan Grosir:</strong> {item.wholesaleInfo.notes}
+                            </p>
+                          )}
                         </div>
 
                         <div className="mt-7 flex flex-wrap items-center gap-3 pt-4 border-t border-border/60">
                           {item.whatsapp && (
-                            <Button asChild variant="clay" size="sm" className="gap-2 font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-clay">
+                            <Button asChild variant="default" size="sm" className="gap-2 rounded-2xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">
                               <a
-                                href={`${item.whatsapp}&text=${encodeURIComponent(`Halo ${item.owner || "Pengelola"}, saya tertarik untuk kulakan / beli grosir produk ${item.product || item.name} sebanyak minimal ${item.wholesaleInfo.minOrder} ${item.wholesaleInfo.minOrderUnit}. Mohon info ketersediaan stok & cara pengirimannya.`)}`}
+                                href={buildCustomWaUrl(
+                                  item.whatsapp,
+                                  `Halo ${item.owner || "Pengelola"}, saya tertarik untuk kulakan / beli grosir produk ${item.product || item.name} sebanyak minimal ${item.wholesaleInfo.minOrder} ${item.wholesaleInfo.minOrderUnit}. Mohon info ketersediaan stok & cara pengirimannya.`,
+                                ) || item.whatsapp}
                                 target="_blank"
                                 rel="noreferrer"
                               >
@@ -380,6 +390,136 @@ function UmkmDetailPage() {
                         </div>
                       </div>
                     )}
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Seksi Produk Tambahan (Jika UMKM Memiliki Lebih Dari 1 Produk) */}
+            {item.extraProducts && item.extraProducts.length > 0 && (
+              <section className="py-12 border-b border-border/50 bg-muted/15">
+                <div className="mx-auto max-w-6xl px-5 sm:px-6">
+                  <div className="flex flex-wrap items-end justify-between gap-4">
+                    <div>
+                      <p className="font-display text-xs font-extrabold uppercase tracking-[0.2em] text-primary">
+                        Varian & Produk Lainnya
+                      </p>
+                      <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
+                        Produk Lain dari {item.name}
+                      </h2>
+                    </div>
+                  </div>
+                  <div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                    {item.extraProducts.map((prod) => {
+                      const stockLabel =
+                        prod.stockStatus === "preorder"
+                          ? "Pre-Order"
+                          : prod.stockStatus === "limited"
+                            ? "Stok Terbatas"
+                            : prod.stockStatus === "out_of_stock"
+                              ? "Stok Habis"
+                              : "Stok Siap";
+                      const stockClass =
+                        prod.stockStatus === "preorder"
+                          ? "bg-amber-500/15 text-amber-800 border-amber-500/30"
+                          : prod.stockStatus === "limited"
+                            ? "bg-orange-500/15 text-orange-800 border-orange-500/30"
+                            : prod.stockStatus === "out_of_stock"
+                              ? "bg-destructive/15 text-destructive border-destructive/30"
+                              : "bg-emerald-500/15 text-emerald-700 border-emerald-500/30";
+                      const waLink = item.whatsapp
+                        ? buildCustomWaUrl(
+                            item.whatsapp,
+                            `Halo ${item.owner || "Pengelola"}, saya tertarik dengan produk "${prod.name}" dari ${item.name}. Mohon info stok dan pemesanannya.`,
+                          )
+                        : null;
+
+                      return (
+                        <div
+                          key={prod.id}
+                          className="flex flex-col justify-between overflow-hidden rounded-3xl border border-border bg-card shadow-clay"
+                        >
+                          <div>
+                            {prod.image && (
+                              <div className="aspect-[16/10] w-full overflow-hidden bg-muted">
+                                <img
+                                  src={prod.image}
+                                  alt={prod.name}
+                                  className="h-full w-full object-cover"
+                                  loading="lazy"
+                                />
+                              </div>
+                            )}
+                            <div className="p-5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold",
+                                    stockClass,
+                                  )}
+                                >
+                                  {stockLabel}
+                                  {typeof prod.stockQuantity === "number" && prod.stockQuantity > 0
+                                    ? ` (${prod.stockQuantity}${prod.unit ? ` ${prod.unit}` : ""})`
+                                    : ""}
+                                </span>
+                              </div>
+                              <h3 className="mt-3 font-display text-lg font-extrabold text-foreground">
+                                {prod.name}
+                              </h3>
+                              <p className="mt-1 text-base font-extrabold text-primary">
+                                {prod.price}
+                                {prod.unit ? (
+                                  <span className="text-xs font-semibold text-muted-foreground"> / {prod.unit}</span>
+                                ) : null}
+                              </p>
+                              {prod.description && (
+                                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                                  {prod.description}
+                                </p>
+                              )}
+                              {(prod.wholesalePrice || prod.wholesaleMinOrder) && (
+                                <div className="mt-3 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs">
+                                  <span className="font-bold text-primary">Harga Grosir: </span>
+                                  <span className="font-semibold text-foreground">
+                                    {prod.wholesalePrice || "-"}
+                                  </span>
+                                  {prod.wholesaleMinOrder && (
+                                    <span className="text-muted-foreground"> ({prod.wholesaleMinOrder})</span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 border-t border-border/60 px-5 py-3.5">
+                            {waLink && (
+                              <Button
+                                asChild
+                                size="sm"
+                                variant="default"
+                                className="flex-1 gap-1.5 rounded-xl bg-emerald-600 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
+                              >
+                                <a href={waLink} target="_blank" rel="noreferrer">
+                                  <MessageCircle className="size-3.5" /> Tanya via WA
+                                </a>
+                              </Button>
+                            )}
+                            <WholesaleRequestDialog
+                              umkmList={allUmkms}
+                              initialUmkmId={item.id}
+                              initialProductName={`${prod.name} (${item.name})`}
+                              {...(prod.unit ? { initialUnit: prod.unit } : {})}
+                              trigger={
+                                <Button size="sm" variant="outline" className="flex-1 gap-1.5 text-xs font-semibold">
+                                  <ShoppingBag className="size-3.5" /> Pesan Grosir
+                                </Button>
+                              }
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </section>
@@ -416,20 +556,59 @@ function UmkmDetailPage() {
                       </div>
                     </div>
 
-                    {item.facts && item.facts.length > 0 && (
-                      <div className="mt-8 space-y-3">
-                        <h3 className="font-display text-lg font-bold text-foreground">Keunggulan & Karakteristik</h3>
-                        {item.facts.map((fact) => (
-                          <div
-                            key={fact.label}
-                            className="grid gap-2 rounded-2xl border border-border bg-background p-4 sm:grid-cols-[1fr_1.4fr] sm:items-center"
-                          >
-                            <p className="text-sm font-bold text-foreground">{fact.label}</p>
-                            <p className="text-sm text-muted-foreground">{fact.value}</p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    {item.facts && item.facts.length > 0 && (() => {
+                      const uniqueHighlights = item.facts.filter((f) =>
+                        f.label.toLowerCase().includes("keunggulan"),
+                      );
+                      const generalFacts = item.facts.filter(
+                        (f) => !f.label.toLowerCase().includes("keunggulan"),
+                      );
+
+                      return (
+                        <div className="mt-8 space-y-4">
+                          <h3 className="font-display text-lg font-bold text-foreground">
+                            Keunggulan &amp; Karakteristik
+                          </h3>
+
+                          {uniqueHighlights.length > 0 && (
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              {uniqueHighlights.map((fact) => (
+                                <div
+                                  key={fact.label}
+                                  className="rounded-2xl border border-primary/25 bg-primary/[0.05] p-4 shadow-sm"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    <span className="grid size-7 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
+                                      <Sparkles className="size-3.5" />
+                                    </span>
+                                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                                      {fact.label}
+                                    </span>
+                                  </div>
+                                  <p className="mt-2.5 text-sm font-medium leading-relaxed text-foreground">
+                                    {fact.value}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {generalFacts.length > 0 && (
+                            <div className="space-y-2.5">
+                              {generalFacts.map((fact) => (
+                                <div
+                                  key={fact.label}
+                                  className="grid gap-2 rounded-2xl border border-border bg-background p-4 sm:grid-cols-[1fr_1.4fr] sm:items-center"
+                                >
+                                  <p className="text-sm font-bold text-foreground">{fact.label}</p>
+                                  <p className="text-sm text-muted-foreground">{fact.value}</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Kartu Kontak & Pembelian Langsung (Senior-Friendly, Jelas, Tanpa Friksi) */}
@@ -453,9 +632,9 @@ function UmkmDetailPage() {
                         {item.whatsapp && (
                           <Button
                             asChild
-                            variant="clay"
+                            variant="default"
                             size="lg"
-                            className="w-full gap-2 font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-clay text-base h-12"
+                            className="w-full gap-2 rounded-2xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm text-base h-12"
                           >
                             <a
                               href={`${item.whatsapp}&text=${encodeURIComponent(`Halo ${item.owner || "Pengelola"}, saya tertarik dengan produk ${item.product || item.name}. Apakah stoknya masih tersedia?`)}`}
@@ -475,6 +654,37 @@ function UmkmDetailPage() {
                           </Button>
                         )}
                       </div>
+
+                      {item.socialLinks && item.socialLinks.length > 0 && (
+                        <div className="mt-5 border-t border-border pt-4 space-y-2">
+                          <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                            Media Sosial &amp; Toko Online
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {item.socialLinks.map((soc, idx) => {
+                              const isUrl = /^https?:\/\//i.test(soc.value.trim());
+                              return isUrl ? (
+                                <a
+                                  key={`${soc.platform}-${idx}`}
+                                  href={soc.value.trim()}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-primary/25 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10 transition-colors"
+                                >
+                                  <span>{soc.platform}</span>
+                                </a>
+                              ) : (
+                                <span
+                                  key={`${soc.platform}-${idx}`}
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/40 px-3 py-1.5 text-xs font-medium text-foreground"
+                                >
+                                  <strong className="font-bold text-primary">{soc.platform}:</strong> {soc.value}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
 
                       <div className="mt-6 border-t border-border pt-4 text-xs text-muted-foreground space-y-2">
                         <p className="flex items-center gap-2">

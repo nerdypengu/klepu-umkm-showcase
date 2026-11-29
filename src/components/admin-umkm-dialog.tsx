@@ -6,7 +6,18 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import type { Category, Opportunity, Umkm, BusinessFact, InvestmentScore, ProductStockInfo, ProductWholesaleInfo } from "@/lib/umkm-data";
+import type {
+  Category,
+  Opportunity,
+  Umkm,
+  BusinessFact,
+  InvestmentScore,
+  ProductStockInfo,
+  ProductWholesaleInfo,
+  WholesaleTier,
+  UmkmExtraProduct,
+  UmkmSocialLink,
+} from "@/lib/umkm-data";
 import { scoreTotal } from "@/lib/umkm-data";
 import {
   calculateUmkmScore,
@@ -44,6 +55,9 @@ import {
   MapPin,
   ShoppingBag,
   PackageCheck,
+  Users,
+  ListChecks,
+  Target,
 } from "lucide-react";
 
 /**
@@ -142,9 +156,10 @@ export function AdminUmkmEditor({
   const [newVideoFile, setNewVideoFile] = React.useState<File | null>(null);
   const [newPosterFile, setNewPosterFile] = React.useState<File | null>(null);
 
-  // WhatsApp & Maps
+  // WhatsApp & Maps & Social Links
   const [whatsappPhone, setWhatsappPhone] = React.useState("");
   const [mapsUrl, setMapsUrl] = React.useState("");
+  const [socialLinks, setSocialLinks] = React.useState<UmkmSocialLink[]>([]);
   const [activeStatus, setActiveStatus] = React.useState("Aktif");
   const [readiness, setReadiness] = React.useState("Siap berkembang");
 
@@ -163,6 +178,11 @@ export function AdminUmkmEditor({
   const [wholesalePrice, setWholesalePrice] = React.useState("");
   const [wholesalePackaging, setWholesalePackaging] = React.useState("");
   const [wholesaleNotes, setWholesaleNotes] = React.useState("");
+  const [wholesaleTiers, setWholesaleTiers] = React.useState<WholesaleTier[]>([]);
+
+  // Produk Tambahan / Varian (Tab 1)
+  const [extraProducts, setExtraProducts] = React.useState<UmkmExtraProduct[]>([]);
+  const [uploadingExtraProductIdx, setUploadingExtraProductIdx] = React.useState<number | null>(null);
 
   // Tab 2: Operasional & Bahan Baku
   const [rawMaterialNote, setRawMaterialNote] = React.useState("");
@@ -170,6 +190,10 @@ export function AdminUmkmEditor({
   const [neededTools, setNeededTools] = React.useState("");
   const [workforceCount, setWorkforceCount] = React.useState("");
   const [productionPlace, setProductionPlace] = React.useState("");
+  const [extraFacts, setExtraFacts] = React.useState<BusinessFact[]>([]);
+  const [extraOperations, setExtraOperations] = React.useState<BusinessFact[]>([]);
+  const [potentials, setPotentials] = React.useState<string[]>([]);
+  const [newPotentialInput, setNewPotentialInput] = React.useState("");
 
   // Tab 3: Pasar & Penjualan
   const [weeklySales, setWeeklySales] = React.useState("");
@@ -183,6 +207,7 @@ export function AdminUmkmEditor({
   const [investment, setInvestment] = React.useState("");
   const [investmentUses, setInvestmentUses] = React.useState<string[]>([]);
   const [newUseInput, setNewUseInput] = React.useState("");
+  const [opportunityContext, setOpportunityContext] = React.useState("");
   const [opportunities, setOpportunities] = React.useState<Opportunity[]>([]);
   const [roiPercent, setRoiPercent] = React.useState("±30–45% per tahun");
   const [roiPayback, setRoiPayback] = React.useState("±2–2,5 tahun");
@@ -191,6 +216,16 @@ export function AdminUmkmEditor({
   const [newRiskInput, setNewRiskInput] = React.useState("");
   const [mitigations, setMitigations] = React.useState<string[]>([]);
   const [newMitigationInput, setNewMitigationInput] = React.useState("");
+  const [prerequisites, setPrerequisites] = React.useState<string[]>([]);
+  const [newPrerequisiteInput, setNewPrerequisiteInput] = React.useState("");
+  const [roles, setRoles] = React.useState<BusinessFact[]>([]);
+  const [gaps, setGaps] = React.useState<string[]>([]);
+  const [newGapInput, setNewGapInput] = React.useState("");
+
+  // Tab 5: Prioritas Desa
+  const [priorityRank, setPriorityRank] = React.useState("");
+  const [priorityTotal, setPriorityTotal] = React.useState("");
+  const [customPrioritySummary, setCustomPrioritySummary] = React.useState("");
 
   // Scoring Criteria Engine state
   const [criteria, setCriteria] = React.useState<UmkmAssessmentCriteria>(inferCriteriaFromUmkm(null));
@@ -229,6 +264,7 @@ export function AdminUmkmEditor({
       setVideos(Array.isArray(umkm.videos) ? [...umkm.videos] : []);
       setWhatsappPhone(extractWhatsAppNumber(umkm.whatsapp));
       setMapsUrl(umkm.mapsUrl || "");
+      setSocialLinks(Array.isArray(umkm.socialLinks) ? [...umkm.socialLinks] : []);
       setActiveStatus(umkm.activeStatus || "Aktif");
       setReadiness(umkm.readiness || "Siap berkembang");
       setImageUploadError(null);
@@ -236,18 +272,28 @@ export function AdminUmkmEditor({
       setNewVideoFile(null);
       setNewPosterFile(null);
 
-      // Extract operations
+      // Extract operations (standard 4 + any extra custom rows)
       const ops = umkm.operations || [];
       setRawMaterialNote(ops.find((o) => o.label.toLowerCase().includes("bahan"))?.value || "");
       setOwnedMachines(ops.find((o) => o.label.toLowerCase().includes("sudah dimiliki"))?.value || "");
       setNeededTools(ops.find((o) => o.label.toLowerCase().includes("kebutuhan alat"))?.value || "");
+      const standardOpPredicates = ["bahan", "sudah dimiliki", "kebutuhan alat", "legalitas"];
+      setExtraOperations(
+        ops.filter((o) => !standardOpPredicates.some((kw) => o.label.toLowerCase().includes(kw))),
+      );
 
-      // Extract facts
+      // Extract facts (standard 5 + any extra custom rows)
       const facts = umkm.facts || [];
       setWeeklySales(facts.find((f) => f.label.toLowerCase().includes("penjualan"))?.value || "");
       setLargestOrder(facts.find((f) => f.label.toLowerCase().includes("terbesar"))?.value || "");
       setWorkforceCount(facts.find((f) => f.label.toLowerCase().includes("tenaga kerja"))?.value || "");
       setProductionPlace(facts.find((f) => f.label.toLowerCase().includes("tempat produksi"))?.value || "");
+      const standardFactPredicates = ["harga produk", "penjualan", "terbesar", "tenaga kerja", "tempat produksi"];
+      setExtraFacts(
+        facts.filter((f) => !standardFactPredicates.some((kw) => f.label.toLowerCase().includes(kw))),
+      );
+
+      setPotentials(umkm.potentials && umkm.potentials.length > 0 ? [...umkm.potentials] : []);
 
       // Market
       setMarketText(umkm.market || "");
@@ -257,22 +303,30 @@ export function AdminUmkmEditor({
       // Investment & Opportunities
       setInvestment(umkm.investment || "");
       setInvestmentUses(umkm.investmentUse && umkm.investmentUse.length > 0 ? [...umkm.investmentUse] : []);
+      setOpportunityContext(umkm.opportunityContext || "");
       setOpportunities(umkm.opportunities && umkm.opportunities.length > 0 ? [...umkm.opportunities] : []);
       setRoiPercent(umkm.roiSimulation?.roi || "±30–45% per tahun");
       setRoiPayback(umkm.roiSimulation?.payback || "±2–2,5 tahun");
       setRoiBasis(umkm.roiSimulation?.basis || "");
       setRisks(umkm.risks && umkm.risks.length > 0 ? [...umkm.risks] : []);
       setMitigations(umkm.mitigations && umkm.mitigations.length > 0 ? [...umkm.mitigations] : []);
+      setPrerequisites(umkm.prerequisites && umkm.prerequisites.length > 0 ? [...umkm.prerequisites] : []);
+      setRoles(umkm.roles && umkm.roles.length > 0 ? [...umkm.roles] : []);
+      setGaps(umkm.gaps && umkm.gaps.length > 0 ? [...umkm.gaps] : []);
 
-      // Criteria & Scores
+      // Criteria & Scores & Priority
       const inferred = inferCriteriaFromUmkm(umkm);
       setCriteria(inferred);
       if (umkm.score) {
         setManualScore(umkm.score);
       }
       setIsManualScoreOverride(false);
+      setPriorityRank(typeof umkm.priorityRank === "number" ? String(umkm.priorityRank) : "");
+      setPriorityTotal(typeof umkm.priorityTotal === "number" ? String(umkm.priorityTotal) : "");
+      setCustomPrioritySummary(umkm.prioritySummary || "");
 
-      // Stok & Grosir
+      // Stok & Grosir & Extra Products
+      setExtraProducts(Array.isArray(umkm.extraProducts) ? [...umkm.extraProducts] : []);
       if (umkm.stockInfo) {
         setStockStatus(umkm.stockInfo.status || "ready");
         setStockQuantity(typeof umkm.stockInfo.quantity === "number" ? String(umkm.stockInfo.quantity) : "");
@@ -296,6 +350,7 @@ export function AdminUmkmEditor({
         setWholesalePrice(umkm.wholesaleInfo.pricePerUnit ? String(umkm.wholesaleInfo.pricePerUnit) : "");
         setWholesalePackaging(umkm.wholesaleInfo.packagingOptions?.join("\n") || "");
         setWholesaleNotes(umkm.wholesaleInfo.notes || "");
+        setWholesaleTiers(Array.isArray(umkm.wholesaleInfo.tiers) ? [...umkm.wholesaleInfo.tiers] : []);
       } else {
         setWholesaleAvailable(true);
         setWholesaleMinOrder("10");
@@ -303,6 +358,7 @@ export function AdminUmkmEditor({
         setWholesalePrice("");
         setWholesalePackaging("");
         setWholesaleNotes("");
+        setWholesaleTiers([]);
       }
     } else {
       // Reset for new UMKM
@@ -319,6 +375,7 @@ export function AdminUmkmEditor({
       setVideos([]);
       setWhatsappPhone("");
       setMapsUrl("");
+      setSocialLinks([]);
       setActiveStatus("Aktif");
       setReadiness("Siap berkembang");
       setImageUploadError(null);
@@ -331,6 +388,9 @@ export function AdminUmkmEditor({
       setNeededTools("");
       setWorkforceCount("");
       setProductionPlace("");
+      setExtraFacts([]);
+      setExtraOperations([]);
+      setPotentials([]);
 
       setWeeklySales("");
       setLargestOrder("");
@@ -340,6 +400,7 @@ export function AdminUmkmEditor({
 
       setInvestment("Rp15–25 juta");
       setInvestmentUses(["Pengadaan mesin penunjang", "Peralatan pengemasan", "Modal bahan baku"]);
+      setOpportunityContext("");
       setOpportunities([
         {
           name: "Kemasan Premium",
@@ -354,11 +415,18 @@ export function AdminUmkmEditor({
       setRoiBasis("Perhitungan berbasis volume pesanan stabil dan efisiensi kapasitas produksi mesin.");
       setRisks(["Kestabilan pasokan bahan baku musiman", "Fluktuasi harga kemasan"]);
       setMitigations(["Kerja sama pasokan jangka panjang dengan petani", "Standar operasional produksi (SOP)"]);
+      setPrerequisites([]);
+      setRoles([]);
+      setGaps([]);
 
       const initialCriteria = inferCriteriaFromUmkm(null);
       setCriteria(initialCriteria);
       setIsManualScoreOverride(false);
+      setPriorityRank("");
+      setPriorityTotal("");
+      setCustomPrioritySummary("");
 
+      setExtraProducts([]);
       setStockStatus("ready");
       setStockQuantity("");
       setStockUnit("pack");
@@ -371,6 +439,7 @@ export function AdminUmkmEditor({
       setWholesalePrice("");
       setWholesalePackaging("");
       setWholesaleNotes("");
+      setWholesaleTiers([]);
     }
     setActiveTab("profil");
   }, [umkm, isOpen]);
@@ -529,6 +598,68 @@ export function AdminUmkmEditor({
     }
   };
 
+  const handleAddPotential = (e: React.KeyboardEvent | React.MouseEvent) => {
+    if ("key" in e && e.key !== "Enter") return;
+    e.preventDefault();
+    const val = newPotentialInput.trim();
+    if (val && !potentials.includes(val)) {
+      setPotentials([...potentials, val]);
+      setNewPotentialInput("");
+    }
+  };
+
+  const handleAddPrerequisite = (e: React.KeyboardEvent | React.MouseEvent) => {
+    if ("key" in e && e.key !== "Enter") return;
+    e.preventDefault();
+    const val = newPrerequisiteInput.trim();
+    if (val && !prerequisites.includes(val)) {
+      setPrerequisites([...prerequisites, val]);
+      setNewPrerequisiteInput("");
+    }
+  };
+
+  const handleAddGap = (e: React.KeyboardEvent | React.MouseEvent) => {
+    if ("key" in e && e.key !== "Enter") return;
+    e.preventDefault();
+    const val = newGapInput.trim();
+    if (val && !gaps.includes(val)) {
+      setGaps([...gaps, val]);
+      setNewGapInput("");
+    }
+  };
+
+  const handleAddExtraProduct = () => {
+    setExtraProducts((prev) => [
+      ...prev,
+      {
+        id: `PRD-${Date.now().toString().slice(-5)}-${prev.length + 1}`,
+        name: "",
+        price: "",
+        unit: stockUnit || "pack",
+        stockStatus: "ready",
+      },
+    ]);
+  };
+
+  const handleUploadExtraProductPhoto = async (idx: number, file: File) => {
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Ukuran foto produk maksimal 10MB");
+      return;
+    }
+    try {
+      setUploadingExtraProductIdx(idx);
+      const url = await uploadToStorage(file, "produk-tambahan");
+      setExtraProducts((prev) =>
+        prev.map((item, i) => (i === idx ? { ...item, image: url } : item)),
+      );
+      toast.success("Foto produk tambahan berhasil diunggah!");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Gagal mengunggah foto");
+    } finally {
+      setUploadingExtraProductIdx(null);
+    }
+  };
+
   const handleAddOpportunity = () => {
     setOpportunities([
       ...opportunities,
@@ -562,16 +693,17 @@ export function AdminUmkmEditor({
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/(^-|-$)/g, "");
 
-    // Build facts
+    // Build facts (standard 5 + any custom facts preserved/added by admin)
     const facts: BusinessFact[] = [
       { label: "Harga produk", value: price.trim() || "-" },
       { label: "Penjualan", value: weeklySales.trim() || "Rutin aktif" },
       { label: "Pesanan terbesar", value: largestOrder.trim() || "-" },
       { label: "Tenaga kerja", value: workforceCount.trim() || "Pengelola & keluarga" },
       { label: "Tempat produksi", value: productionPlace.trim() || "Rumah tangga Desa Klepu" },
+      ...extraFacts.filter((f) => f.label.trim() && f.value.trim()),
     ];
 
-    // Build operations
+    // Build operations (standard 4 + any custom operations preserved/added by admin)
     const operations: BusinessFact[] = [
       {
         label: "Bahan baku",
@@ -589,6 +721,7 @@ export function AdminUmkmEditor({
         label: "Legalitas",
         value: criteria.licenses.length > 0 ? criteria.licenses.join(", ") : "Dalam proses pendampingan desa",
       },
+      ...extraOperations.filter((o) => o.label.trim() && o.value.trim()),
     ];
 
     const stockQtyNum = stockQuantity.trim() ? parseInt(stockQuantity.trim(), 10) : undefined;
@@ -612,17 +745,50 @@ export function AdminUmkmEditor({
       note: stockNote.trim() || undefined,
     };
 
+    const cleanTiers = wholesaleTiers
+      .filter((t) => t.label.trim() && t.price > 0)
+      .map((t) => ({
+        minQty: Number(t.minQty) || 1,
+        price: Number(t.price) || 0,
+        label: t.label.trim(),
+      }));
+
     const wholesaleInfo: ProductWholesaleInfo = {
       isAvailable: wholesaleAvailable,
       minOrder: isNaN(wsMinOrderNum) ? 10 : wsMinOrderNum,
       minOrderUnit: wholesaleMinOrderUnit.trim() || "pack",
       pricePerUnit: wsPriceNum || 0,
       priceDisplay: wsPriceNum ? `Rp${wsPriceNum.toLocaleString("id-ID")} / ${wholesaleMinOrderUnit.trim() || "pack"}` : undefined,
+      tiers: cleanTiers.length > 0 ? cleanTiers : undefined,
       packagingOptions: wholesalePackaging.trim()
         ? wholesalePackaging.split("\n").map((s) => s.trim()).filter(Boolean)
         : undefined,
       notes: wholesaleNotes.trim() || undefined,
     };
+
+    const cleanExtraProducts: UmkmExtraProduct[] = extraProducts
+      .filter((p) => p.name.trim())
+      .map((p, idx) => ({
+        id: p.id || `PRD-${idx + 1}`,
+        name: p.name.trim(),
+        price: p.price.trim() || "Konfirmasi pengelola",
+        ...(p.description?.trim() ? { description: p.description.trim() } : {}),
+        ...(p.unit?.trim() ? { unit: p.unit.trim() } : {}),
+        ...(p.image?.trim() ? { image: p.image.trim() } : {}),
+        ...(p.stockStatus ? { stockStatus: p.stockStatus } : {}),
+        ...(typeof p.stockQuantity === "number" && !Number.isNaN(p.stockQuantity)
+          ? { stockQuantity: p.stockQuantity }
+          : {}),
+        ...(p.wholesalePrice?.trim() ? { wholesalePrice: p.wholesalePrice.trim() } : {}),
+        ...(p.wholesaleMinOrder?.trim() ? { wholesaleMinOrder: p.wholesaleMinOrder.trim() } : {}),
+      }));
+
+    const cleanSocialLinks = socialLinks
+      .map((s) => ({ platform: s.platform.trim() || "Instagram", value: s.value.trim() }))
+      .filter((s) => s.value.length > 0);
+    const cleanRoles = roles.filter((r) => r.label.trim() && r.value.trim());
+    const parsedRank = priorityRank.trim() ? parseInt(priorityRank.trim(), 10) : undefined;
+    const parsedTotal = priorityTotal.trim() ? parseInt(priorityTotal.trim(), 10) : undefined;
 
     const payload: Partial<Umkm> = {
       ...(umkm || {}),
@@ -639,6 +805,7 @@ export function AdminUmkmEditor({
       imageAlt: `Kemasan produk ${name.trim()} dari Desa Klepu`,
       photos: photos.length > 0 ? photos : undefined,
       videos: videos.length > 0 ? videos : undefined,
+      extraProducts: cleanExtraProducts.length > 0 ? cleanExtraProducts : undefined,
       activeStatus,
       readiness,
       investment: investment.trim() || "Rp15–25 juta",
@@ -648,21 +815,31 @@ export function AdminUmkmEditor({
       marketNote: marketNote.trim(),
       facts,
       operations,
+      potentials: potentials.length > 0 ? potentials : undefined,
+      opportunityContext:
+        opportunityContext.trim() ||
+        `Peluang pengembangan dan perluasan pasar untuk ${name.trim()}.`,
       opportunities,
       risks: risks.length > 0 ? risks : ["Kestabilan bahan baku musiman"],
       mitigations: mitigations.length > 0 ? mitigations : ["Kemitraan pasokan desa"],
+      prerequisites: prerequisites.length > 0 ? prerequisites : [],
+      roles: cleanRoles.length > 0 ? cleanRoles : undefined,
+      gaps: gaps.length > 0 ? gaps : undefined,
+      priorityRank: parsedRank !== undefined && !Number.isNaN(parsedRank) ? parsedRank : undefined,
+      priorityTotal: parsedTotal !== undefined && !Number.isNaN(parsedTotal) ? parsedTotal : undefined,
       roiSimulation: {
         roi: roiPercent.trim(),
         payback: roiPayback.trim(),
         basis: roiBasis.trim() || "Simulasi kapasitas produksi dan estimasi serapan pasar.",
       },
       score: calculatedScore,
-      prioritySummary: livePrioritySummary,
+      prioritySummary: customPrioritySummary.trim() || livePrioritySummary,
       whatsapp: whatsappPhone.trim() ? buildWhatsAppLink(whatsappPhone, product || name) : "",
       mapsUrl: mapsUrl.trim(),
+      socialLinks: cleanSocialLinks.length > 0 ? cleanSocialLinks : undefined,
       stockInfo,
       wholesaleInfo,
-      // photos/videos are deliberately undefined when emptied, so the saved record drops them
+      // photos/videos/extraProducts are deliberately undefined when emptied, so the saved record drops them
     } as Partial<Umkm>;
 
     await onSave(payload);
@@ -1103,6 +1280,331 @@ export function AdminUmkmEditor({
                         />
                       </div>
                     </div>
+
+                    {/* Potongan Harga Bertingkat (Tiers) */}
+                    <div className="space-y-2 pt-2 border-t border-border/60">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <Label className="text-xs font-bold">Daftar Potongan Harga Grosir (Opsional)</Label>
+                          <p className="text-[11px] text-muted-foreground">
+                            Contoh: beli 10–49 pack harga Rp14.000, beli 50+ pack harga Rp13.000.
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setWholesaleTiers((prev) => [...prev, { minQty: 10, price: 0, label: "" }])
+                          }
+                          className="h-7 gap-1 text-xs shrink-0"
+                        >
+                          <Plus className="size-3" /> Tambah Tingkat Harga
+                        </Button>
+                      </div>
+
+                      {wholesaleTiers.length > 0 && (
+                        <div className="space-y-2">
+                          {wholesaleTiers.map((tier, idx) => (
+                            <div
+                              key={idx}
+                              className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-background p-2.5 sm:grid-cols-[1.5fr_0.7fr_0.9fr_auto] sm:items-end"
+                            >
+                              <div className="space-y-1">
+                                <Label className="text-[10px] font-bold">Keterangan Paket</Label>
+                                <Input
+                                  value={tier.label}
+                                  onChange={(e) =>
+                                    setWholesaleTiers((prev) =>
+                                      prev.map((row, i) => (i === idx ? { ...row, label: e.target.value } : row)),
+                                    )
+                                  }
+                                  placeholder="misal: 10–49 bungkus"
+                                  className="h-8 text-xs"
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <Label className="text-[10px] font-bold">Min. Beli</Label>
+                                <Input
+                                  type="number"
+                                  min={1}
+                                  value={tier.minQty}
+                                  onChange={(e) =>
+                                    setWholesaleTiers((prev) =>
+                                      prev.map((row, i) =>
+                                        i === idx ? { ...row, minQty: Number(e.target.value) || 1 } : row,
+                                      ),
+                                    )
+                                  }
+                                  className="h-8 text-xs"
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <Label className="text-[10px] font-bold">Harga / Satuan (Rp)</Label>
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  value={tier.price || ""}
+                                  onChange={(e) =>
+                                    setWholesaleTiers((prev) =>
+                                      prev.map((row, i) =>
+                                        i === idx ? { ...row, price: Number(e.target.value) || 0 } : row,
+                                      ),
+                                    )
+                                  }
+                                  placeholder="14000"
+                                  className="h-8 text-xs"
+                                />
+                              </div>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => setWholesaleTiers((prev) => prev.filter((_, i) => i !== idx))}
+                                className="size-8 text-muted-foreground hover:text-destructive"
+                                title="Hapus tingkat harga"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Produk Tambahan / Varian Lain dalam UMKM Ini */}
+              <div className="rounded-2xl border border-border/80 bg-muted/20 p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="grid size-8 place-items-center rounded-xl bg-primary/10 text-primary">
+                      <ShoppingBag className="size-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-bold text-foreground">Produk Tambahan / Varian Lain (Opsional)</h3>
+                      <p className="text-[11px] text-muted-foreground">
+                        Jika usaha ini punya beberapa produk atau ukuran kemasan lain, tambahkan di sini tanpa perlu membuat profil UMKM baru.
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleAddExtraProduct}
+                    className="h-8 gap-1.5 text-xs font-bold"
+                  >
+                    <Plus className="size-3.5" /> Tambah Produk Lain
+                  </Button>
+                </div>
+
+                {extraProducts.length === 0 ? (
+                  <p className="text-xs italic text-muted-foreground">
+                    Belum ada produk tambahan. Saat ini hanya Produk Utama di atas yang ditampilkan.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {extraProducts.map((ep, idx) => (
+                      <div key={ep.id || idx} className="rounded-2xl border border-border bg-background p-4 shadow-sm space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-primary">Produk Tambahan #{idx + 1}</span>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => setExtraProducts((prev) => prev.filter((_, i) => i !== idx))}
+                            className="h-7 gap-1 text-xs"
+                          >
+                            <Trash2 className="size-3" /> Hapus
+                          </Button>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <div className="space-y-1">
+                            <Label className="text-[11px] font-bold">Nama Produk / Varian *</Label>
+                            <Input
+                              value={ep.name}
+                              onChange={(e) =>
+                                setExtraProducts((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row)),
+                                )
+                              }
+                              placeholder="misal: Kopi Drip Bag 10g"
+                              className="h-9 text-xs"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-[11px] font-bold">Harga Eceran</Label>
+                            <Input
+                              value={ep.price}
+                              onChange={(e) =>
+                                setExtraProducts((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, price: e.target.value } : row)),
+                                )
+                              }
+                              placeholder="misal: Rp18.000 / box"
+                              className="h-9 text-xs"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-[11px] font-bold">Satuan</Label>
+                            <Input
+                              value={ep.unit || ""}
+                              onChange={(e) =>
+                                setExtraProducts((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, unit: e.target.value } : row)),
+                                )
+                              }
+                              placeholder="misal: box / pack / pcs"
+                              className="h-9 text-xs"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                          <div className="space-y-1">
+                            <Label className="text-[11px] font-bold">Status Stok</Label>
+                            <select
+                              value={ep.stockStatus || "ready"}
+                              onChange={(e) =>
+                                setExtraProducts((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? {
+                                          ...row,
+                                          stockStatus: e.target.value as UmkmExtraProduct["stockStatus"],
+                                        }
+                                      : row,
+                                  ),
+                                )
+                              }
+                              className="h-9 w-full rounded-xl border border-input bg-background px-2.5 text-xs"
+                            >
+                              <option value="ready">Siap Kirim</option>
+                              <option value="preorder">Pre-Order</option>
+                              <option value="limited">Stok Terbatas</option>
+                              <option value="out_of_stock">Habis</option>
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-[11px] font-bold">Jumlah Stok</Label>
+                            <Input
+                              type="number"
+                              min={0}
+                              value={ep.stockQuantity ?? ""}
+                              onChange={(e) =>
+                                setExtraProducts((prev) =>
+                                  prev.map((row, i) => {
+                                    if (i !== idx) return row;
+                                    const next = { ...row };
+                                    if (e.target.value === "") {
+                                      delete next.stockQuantity;
+                                    } else {
+                                      next.stockQuantity = Number(e.target.value) || 0;
+                                    }
+                                    return next;
+                                  }),
+                                )
+                              }
+                              placeholder="misal: 40"
+                              className="h-9 text-xs"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-[11px] font-bold">Harga Grosir (Opsional)</Label>
+                            <Input
+                              value={ep.wholesalePrice || ""}
+                              onChange={(e) =>
+                                setExtraProducts((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, wholesalePrice: e.target.value } : row)),
+                                )
+                              }
+                              placeholder="misal: Rp15.000 / box"
+                              className="h-9 text-xs"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-[11px] font-bold">Minimal Kulakan</Label>
+                            <Input
+                              value={ep.wholesaleMinOrder || ""}
+                              onChange={(e) =>
+                                setExtraProducts((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, wholesaleMinOrder: e.target.value } : row)),
+                                )
+                              }
+                              placeholder="misal: Min. 10 box"
+                              className="h-9 text-xs"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+                          <Input
+                            value={ep.description || ""}
+                            onChange={(e) =>
+                              setExtraProducts((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, description: e.target.value } : row)),
+                              )
+                            }
+                            placeholder="Keterangan singkat produk atau berat kemasan (opsional)"
+                            className="h-9 text-xs"
+                          />
+                          <div className="flex items-center gap-2">
+                            {ep.image && (
+                              <img
+                                src={ep.image}
+                                alt={ep.name || `Produk ${idx + 1}`}
+                                className="size-9 rounded-lg border border-border object-cover"
+                              />
+                            )}
+                            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-input bg-muted/40 px-3 text-xs font-semibold hover:bg-muted">
+                              {uploadingExtraProductIdx === idx ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <Upload className="size-3.5 text-primary" />
+                              )}
+                              <span>{uploadingExtraProductIdx === idx ? "Mengunggah..." : ep.image ? "Ganti Foto" : "Upload Foto"}</span>
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,image/avif"
+                                disabled={uploadingExtraProductIdx === idx}
+                                className="sr-only"
+                                onChange={async (e) => {
+                                  const f = e.target.files?.[0];
+                                  if (f) {
+                                    await handleUploadExtraProductPhoto(idx, f);
+                                    e.target.value = "";
+                                  }
+                                }}
+                              />
+                            </label>
+                            {ep.image && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() =>
+                                  setExtraProducts((prev) =>
+                                    prev.map((row, i) => {
+                                      if (i !== idx) return row;
+                                      const next = { ...row };
+                                      delete next.image;
+                                      return next;
+                                    }),
+                                  )
+                                }
+                                className="size-8 text-muted-foreground hover:text-destructive"
+                                title="Hapus foto produk"
+                              >
+                                <X className="size-3.5" />
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -1150,6 +1652,69 @@ export function AdminUmkmEditor({
                       className="text-xs"
                     />
                   </div>
+                </div>
+
+                {/* Media Sosial & Toko Online (Opsional) */}
+                <div className="border-t border-border/60 pt-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-foreground">Media Sosial &amp; Toko Online (Opsional)</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Bisa diisi nama akun (contoh: @kopikreweng) atau link toko jika punya.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSocialLinks((prev) => [...prev, { platform: "Instagram", value: "" }])}
+                      className="h-7 gap-1 text-xs"
+                    >
+                      <Plus className="size-3" /> Tambah Akun / Toko
+                    </Button>
+                  </div>
+                  {socialLinks.map((s, idx) => (
+                    <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-[11rem_1fr_auto] sm:items-center">
+                      <select
+                        value={s.platform}
+                        onChange={(e) =>
+                          setSocialLinks((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, platform: e.target.value } : row)),
+                          )
+                        }
+                        className="h-9 rounded-xl border border-input bg-background px-2.5 text-xs font-medium"
+                      >
+                        <option value="Instagram">Instagram</option>
+                        <option value="TikTok">TikTok</option>
+                        <option value="Facebook">Facebook</option>
+                        <option value="Shopee">Shopee</option>
+                        <option value="GoFood / Gojek">GoFood / Gojek</option>
+                        <option value="GrabFood">GrabFood</option>
+                        <option value="Tokopedia">Tokopedia</option>
+                        <option value="Lainnya">Lainnya</option>
+                      </select>
+                      <Input
+                        value={s.value}
+                        onChange={(e) =>
+                          setSocialLinks((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, value: e.target.value } : row)),
+                          )
+                        }
+                        placeholder="Contoh: @kopikreweng atau https://shopee.co.id/..."
+                        className="h-9 text-xs"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setSocialLinks((prev) => prev.filter((_, i) => i !== idx))}
+                        className="size-8 text-muted-foreground hover:text-destructive"
+                        aria-label="Hapus media sosial"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  ))}
                 </div>
               </div>
 
@@ -1591,13 +2156,155 @@ export function AdminUmkmEditor({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="u-workforce" className="text-xs font-bold">Jumlah Tenaga Kerja & Tempat</Label>
+                  <Label htmlFor="u-workforce" className="text-xs font-bold">Jumlah Tenaga Kerja</Label>
                   <Input
                     id="u-workforce"
                     value={workforceCount}
                     onChange={(e) => setWorkforceCount(e.target.value)}
-                    placeholder="Contoh: 5 orang, tempat produksi rumah tangga"
+                    placeholder="Contoh: 5 orang (keluarga & warga sekitar)"
                   />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="u-prod-place" className="text-xs font-bold">Tempat Produksi</Label>
+                  <Input
+                    id="u-prod-place"
+                    value={productionPlace}
+                    onChange={(e) => setProductionPlace(e.target.value)}
+                    placeholder="Contoh: Rumah produksi warga Dusun Banyu Putih, Desa Klepu"
+                  />
+                </div>
+              </div>
+
+              {/* Potensi Desa yang Menopang */}
+              <div className="space-y-2 border-t border-border/60 pt-4">
+                <Label className="text-xs font-bold">Potensi Desa Klepu yang Menopang Usaha</Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {potentials.map((pt, idx) => (
+                    <span
+                      key={idx}
+                      className="inline-flex items-center gap-1 rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-secondary-foreground"
+                    >
+                      {pt}
+                      <button
+                        type="button"
+                        onClick={() => setPotentials(potentials.filter((_, i) => i !== idx))}
+                        className="text-muted-foreground hover:text-destructive"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    value={newPotentialInput}
+                    onChange={(e) => setNewPotentialInput(e.target.value)}
+                    onKeyDown={handleAddPotential}
+                    placeholder="Tambah potensi desa (misal: Lahan perkebunan kopi milik kelompok tani)... lalu tekan Enter"
+                    className="text-xs"
+                  />
+                  <Button type="button" size="sm" variant="outline" onClick={handleAddPotential}>
+                    <Plus className="size-3.5" /> Tambah
+                  </Button>
+                </div>
+              </div>
+
+              {/* Info Tambahan Profil & Operasional */}
+              <div className="grid grid-cols-1 gap-4 border-t border-border/60 pt-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-bold">Keunggulan &amp; Info Profil Tambahan</Label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setExtraFacts((prev) => [...prev, { label: "", value: "" }])}
+                      className="h-7 gap-1 text-xs"
+                    >
+                      <Plus className="size-3" /> Tambah Baris
+                    </Button>
+                  </div>
+                  {extraFacts.map((ef, idx) => (
+                    <div key={idx} className="grid grid-cols-[1fr_1.2fr_auto] gap-1.5 items-center">
+                      <Input
+                        value={ef.label}
+                        onChange={(e) =>
+                          setExtraFacts((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, label: e.target.value } : r)),
+                          )
+                        }
+                        placeholder="Label (misal: Keunggulan bahan)"
+                        className="h-8 text-xs"
+                      />
+                      <Input
+                        value={ef.value}
+                        onChange={(e) =>
+                          setExtraFacts((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)),
+                          )
+                        }
+                        placeholder="Nilai (misal: Tahun 2019)"
+                        className="h-8 text-xs"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setExtraFacts((prev) => prev.filter((_, i) => i !== idx))}
+                        className="size-8 text-muted-foreground hover:text-destructive"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-bold">Baris Info Operasional Tambahan</Label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setExtraOperations((prev) => [...prev, { label: "", value: "" }])}
+                      className="h-7 gap-1 text-xs"
+                    >
+                      <Plus className="size-3" /> Tambah Baris
+                    </Button>
+                  </div>
+                  {extraOperations.map((eo, idx) => (
+                    <div key={idx} className="grid grid-cols-[1fr_1.2fr_auto] gap-1.5 items-center">
+                      <Input
+                        value={eo.label}
+                        onChange={(e) =>
+                          setExtraOperations((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, label: e.target.value } : r)),
+                          )
+                        }
+                        placeholder="Label"
+                        className="h-8 text-xs"
+                      />
+                      <Input
+                        value={eo.value}
+                        onChange={(e) =>
+                          setExtraOperations((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)),
+                          )
+                        }
+                        placeholder="Keterangan"
+                        className="h-8 text-xs"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setExtraOperations((prev) => prev.filter((_, i) => i !== idx))}
+                        className="size-8 text-muted-foreground hover:text-destructive"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  ))}
                 </div>
               </div>
             </TabsContent>
@@ -1779,6 +2486,47 @@ export function AdminUmkmEditor({
                   </Button>
                 </div>
               </div>
+
+              {/* Narasi Pasar & Penjualan */}
+              <div className="grid grid-cols-1 gap-4 border-t border-border/60 pt-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="u-weekly-sales" className="text-xs font-bold">Volume Penjualan Rutin</Label>
+                  <Input
+                    id="u-weekly-sales"
+                    value={weeklySales}
+                    onChange={(e) => setWeeklySales(e.target.value)}
+                    placeholder="Contoh: 25–30 bungkus per minggu"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="u-largest-order" className="text-xs font-bold">Pesanan Terbesar yang Pernah Diterima</Label>
+                  <Input
+                    id="u-largest-order"
+                    value={largestOrder}
+                    onChange={(e) => setLargestOrder(e.target.value)}
+                    placeholder="Contoh: 120 bungkus untuk acara instansi"
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="u-market-text" className="text-xs font-bold">Gambaran Konsumen Utama & Tempat Jual</Label>
+                  <Textarea
+                    id="u-market-text"
+                    rows={2}
+                    value={marketText}
+                    onChange={(e) => setMarketText(e.target.value)}
+                    placeholder="Wisatawan lokal, toko oleh-oleh Ponorogo, dan pesanan langsung..."
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="u-market-note" className="text-xs font-bold">Catatan Pasar Tambahan (Opsional)</Label>
+                  <Input
+                    id="u-market-note"
+                    value={marketNote}
+                    onChange={(e) => setMarketNote(e.target.value)}
+                    placeholder="Contoh: Permintaan meningkat menjelang libur sekolah & hari raya."
+                  />
+                </div>
+              </div>
             </TabsContent>
 
             {/* TAB 4: KEUANGAN, INVESTASI & PELUANG */}
@@ -1889,6 +2637,16 @@ export function AdminUmkmEditor({
                     />
                   </div>
                 </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="u-roi-basis" className="text-xs font-bold">Dasar Perkiraan Balik Modal</Label>
+                  <Input
+                    id="u-roi-basis"
+                    value={roiBasis}
+                    onChange={(e) => setRoiBasis(e.target.value)}
+                    placeholder="Contoh: Berdasarkan estimasi penjualan 500 pack/bulan setelah penambahan alat."
+                    className="text-xs"
+                  />
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -1926,6 +2684,18 @@ export function AdminUmkmEditor({
 
               {/* Peluang Produk Turunan */}
               <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="u-opp-ctx" className="text-xs font-bold">Pengantar Peluang Pengembangan</Label>
+                  <Textarea
+                    id="u-opp-ctx"
+                    rows={2}
+                    value={opportunityContext}
+                    onChange={(e) => setOpportunityContext(e.target.value)}
+                    placeholder="Ceritakan konteks kenapa produk turunan ini menjanjikan..."
+                    className="text-xs"
+                  />
+                </div>
+
                 <div className="flex items-center justify-between">
                   <Label className="text-xs font-bold">Peluang Produk Turunan & Paket Usaha</Label>
                   <Button
@@ -2002,6 +2772,180 @@ export function AdminUmkmEditor({
                     ))}
                   </div>
                 )}
+              </div>
+
+              {/* Tantangan, Solusi & Langkah Selanjutnya */}
+              <div className="grid grid-cols-1 gap-4 border-t border-border/60 pt-4 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold">Tantangan Saat Ini</Label>
+                  <ul className="space-y-1.5">
+                    {risks.map((r, idx) => (
+                      <li key={idx} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs">
+                        <span>{r}</span>
+                        <button
+                          type="button"
+                          onClick={() => setRisks(risks.filter((_, i) => i !== idx))}
+                          className="text-muted-foreground hover:text-destructive shrink-0"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex gap-1.5">
+                    <Input
+                      value={newRiskInput}
+                      onChange={(e) => setNewRiskInput(e.target.value)}
+                      onKeyDown={handleAddRisk}
+                      placeholder="Tambah tantangan..."
+                      className="h-8 text-xs"
+                    />
+                    <Button type="button" size="sm" variant="outline" onClick={handleAddRisk} className="h-8 px-2.5">
+                      <Plus className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold">Solusi yang Dijalankan</Label>
+                  <ul className="space-y-1.5">
+                    {mitigations.map((m, idx) => (
+                      <li key={idx} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs">
+                        <span>{m}</span>
+                        <button
+                          type="button"
+                          onClick={() => setMitigations(mitigations.filter((_, i) => i !== idx))}
+                          className="text-muted-foreground hover:text-destructive shrink-0"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex gap-1.5">
+                    <Input
+                      value={newMitigationInput}
+                      onChange={(e) => setNewMitigationInput(e.target.value)}
+                      onKeyDown={handleAddMitigation}
+                      placeholder="Tambah solusi..."
+                      className="h-8 text-xs"
+                    />
+                    <Button type="button" size="sm" variant="outline" onClick={handleAddMitigation} className="h-8 px-2.5">
+                      <Plus className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold">Rencana Langkah Selanjutnya</Label>
+                  <ul className="space-y-1.5">
+                    {prerequisites.map((pr, idx) => (
+                      <li key={idx} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs">
+                        <span>{pr}</span>
+                        <button
+                          type="button"
+                          onClick={() => setPrerequisites(prerequisites.filter((_, i) => i !== idx))}
+                          className="text-muted-foreground hover:text-destructive shrink-0"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex gap-1.5">
+                    <Input
+                      value={newPrerequisiteInput}
+                      onChange={(e) => setNewPrerequisiteInput(e.target.value)}
+                      onKeyDown={handleAddPrerequisite}
+                      placeholder="Tambah rencana..."
+                      className="h-8 text-xs"
+                    />
+                    <Button type="button" size="sm" variant="outline" onClick={handleAddPrerequisite} className="h-8 px-2.5">
+                      <Plus className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Tim Pengelola & Penguatan Berikutnya */}
+              <div className="grid grid-cols-1 gap-4 border-t border-border/60 pt-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-bold flex items-center gap-1.5">
+                      <Users className="size-3.5 text-primary" /> Siapa yang Menjalankan
+                    </Label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setRoles((prev) => [...prev, { label: "", value: "" }])}
+                      className="h-7 gap-1 text-xs"
+                    >
+                      <Plus className="size-3" /> Tambah Peran
+                    </Button>
+                  </div>
+                  {roles.map((r, idx) => (
+                    <div key={idx} className="grid grid-cols-[1fr_1.2fr_auto] items-center gap-1.5">
+                      <Input
+                        value={r.label}
+                        onChange={(e) =>
+                          setRoles((prev) => prev.map((row, i) => (i === idx ? { ...row, label: e.target.value } : row)))
+                        }
+                        placeholder="Peran (misal: Pemilik Usaha)"
+                        className="h-8 text-xs"
+                      />
+                      <Input
+                        value={r.value}
+                        onChange={(e) =>
+                          setRoles((prev) => prev.map((row, i) => (i === idx ? { ...row, value: e.target.value } : row)))
+                        }
+                        placeholder="Tugas / Keterangan"
+                        className="h-8 text-xs"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setRoles((prev) => prev.filter((_, i) => i !== idx))}
+                        className="size-8 text-muted-foreground hover:text-destructive"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold flex items-center gap-1.5">
+                    <ListChecks className="size-3.5 text-primary" /> Penguatan Berikutnya
+                  </Label>
+                  <ul className="space-y-1.5">
+                    {gaps.map((g, idx) => (
+                      <li key={idx} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs">
+                        <span>{g}</span>
+                        <button
+                          type="button"
+                          onClick={() => setGaps(gaps.filter((_, i) => i !== idx))}
+                          className="text-muted-foreground hover:text-destructive shrink-0"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex gap-1.5">
+                    <Input
+                      value={newGapInput}
+                      onChange={(e) => setNewGapInput(e.target.value)}
+                      onKeyDown={handleAddGap}
+                      placeholder="Tambah catatan penguatan usaha..."
+                      className="h-8 text-xs"
+                    />
+                    <Button type="button" size="sm" variant="outline" onClick={handleAddGap} className="h-8 px-2.5">
+                      <Plus className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
               </div>
             </TabsContent>
 
@@ -2149,6 +3093,52 @@ export function AdminUmkmEditor({
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Urutan Prioritas Pengembangan Desa */}
+              <div className="rounded-2xl border border-border/80 bg-background p-4 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Target className="size-4 text-primary" />
+                  <span className="text-xs font-bold text-foreground">Urutan Pengembangan Desa (Opsional)</span>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="u-prio-rank" className="text-[11px] font-semibold">Urutan Prioritas Ke-</Label>
+                    <Input
+                      id="u-prio-rank"
+                      type="number"
+                      min={1}
+                      value={priorityRank}
+                      onChange={(e) => setPriorityRank(e.target.value)}
+                      placeholder="misal: 1"
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="u-prio-total" className="text-[11px] font-semibold">Dari Total Peluang Desa</Label>
+                    <Input
+                      id="u-prio-total"
+                      type="number"
+                      min={1}
+                      value={priorityTotal}
+                      onChange={(e) => setPriorityTotal(e.target.value)}
+                      placeholder="misal: 7"
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1 sm:col-span-3">
+                    <Label htmlFor="u-prio-summary" className="text-[11px] font-semibold">
+                      Ringkasan Prioritas (Kosongkan untuk pakai ringkasan otomatis)
+                    </Label>
+                    <Input
+                      id="u-prio-summary"
+                      value={customPrioritySummary}
+                      onChange={(e) => setCustomPrioritySummary(e.target.value)}
+                      placeholder={livePrioritySummary}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                </div>
               </div>
             </TabsContent>
           </Tabs>
