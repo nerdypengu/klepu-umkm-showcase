@@ -721,8 +721,41 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_create_potential_interest: {
+        Args: {
+          p_admin_token: string;
+          p_email?: string | null;
+          p_full_name: string;
+          p_notes?: string | null;
+          p_phone: string;
+          p_potential_id?: string | null;
+          p_potential_title?: string | null;
+          p_preferred_contacts?: string[];
+          p_status?: string;
+        };
+        Returns: Json;
+      };
+      admin_create_wholesale_request: {
+        Args: {
+          p_admin_token: string;
+          p_email?: string | null;
+          p_full_name: string;
+          p_items: Json;
+          p_notes?: string | null;
+          p_organization_name?: string | null;
+          p_phone: string;
+          p_preferred_contacts?: string[];
+          p_requester_type: string;
+          p_status?: string;
+        };
+        Returns: Json;
+      };
       admin_delete_minat: {
         Args: { p_admin_token: string; p_minat_id: string };
+        Returns: Json;
+      };
+      admin_delete_potential: {
+        Args: { p_admin_token: string; p_id: string };
         Returns: Json;
       };
       admin_delete_potential_interest: {
@@ -731,6 +764,39 @@ export type Database = {
       };
       admin_delete_wholesale_request: {
         Args: { p_admin_token: string; p_request_id: string };
+        Returns: Json;
+      };
+      admin_get_all_potentials: {
+        Args: { p_admin_token: string };
+        Returns: Json;
+      };
+      admin_save_potential: {
+        Args: {
+          p_admin_token: string;
+          p_description: string;
+          p_id?: string | null;
+          p_ideas?: string[];
+          p_image_url?: string | null;
+          p_is_active?: boolean;
+          p_slug?: string | null;
+          p_sort_order?: number;
+          p_title: string;
+        };
+        Returns: Json;
+      };
+      admin_save_site_settings: {
+        Args: {
+          p_admin_email?: string;
+          p_admin_token: string;
+          p_admin_whatsapp?: string;
+          p_favicon_url?: string;
+          p_footer_description?: string;
+          p_site_name: string;
+          p_site_tagline: string;
+          p_social_links?: Json;
+          p_village_address?: string;
+          p_village_website_url: string;
+        };
         Returns: Json;
       };
       admin_save_umkm: {
@@ -758,6 +824,37 @@ export type Database = {
           p_status?: string;
           p_target_item?: string | null;
           p_umkm_id: string;
+        };
+        Returns: Json;
+      };
+      admin_update_potential_interest: {
+        Args: {
+          p_admin_token: string;
+          p_email?: string | null;
+          p_full_name: string;
+          p_interest_id: string;
+          p_notes?: string | null;
+          p_phone: string;
+          p_potential_id?: string | null;
+          p_potential_title?: string | null;
+          p_preferred_contacts?: string[];
+          p_status?: string;
+        };
+        Returns: Json;
+      };
+      admin_update_wholesale_request: {
+        Args: {
+          p_admin_token: string;
+          p_email?: string | null;
+          p_full_name: string;
+          p_items: Json;
+          p_notes?: string | null;
+          p_organization_name?: string | null;
+          p_phone: string;
+          p_preferred_contacts?: string[];
+          p_request_id: string;
+          p_requester_type: string;
+          p_status?: string;
         };
         Returns: Json;
       };

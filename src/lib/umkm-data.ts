@@ -48,6 +48,24 @@ export interface ProductWholesaleInfo {
   notes?: string | undefined;
 }
 
+export interface UmkmSocialLink {
+  platform: string;
+  value: string;
+}
+
+export interface UmkmExtraProduct {
+  id: string;
+  name: string;
+  description?: string | undefined;
+  price: string;
+  unit?: string | undefined;
+  image?: string | undefined;
+  stockStatus?: "ready" | "preorder" | "limited" | "out_of_stock" | undefined;
+  stockQuantity?: number | undefined;
+  wholesalePrice?: string | undefined;
+  wholesaleMinOrder?: string | undefined;
+}
+
 export interface Umkm {
   id: string;
   slug: string;
@@ -88,44 +106,8 @@ export interface Umkm {
   mapsUrl?: string;
   stockInfo?: ProductStockInfo;
   wholesaleInfo?: ProductWholesaleInfo;
-}
-
-export const DEFAULT_KOPI_KREWENG_STOCK: ProductStockInfo = {
-  status: "ready",
-  statusLabel: "Stok Siap Kirim",
-  quantity: 80,
-  unit: "bungkus (200g)",
-  weeklyCapacity: "25–30 kg per minggu",
-  leadTime: "1–2 hari kerja untuk pesanan partai besar",
-  note: "Kopi sangrai wajan tanah liat (kreweng) khas Desa Klepu. Selalu disangrai segar dan siap dikirim.",
-};
-
-export const DEFAULT_KOPI_KREWENG_WHOLESALE: ProductWholesaleInfo = {
-  isAvailable: true,
-  minOrder: 10,
-  minOrderUnit: "bungkus (200g)",
-  pricePerUnit: 14000,
-  priceDisplay: "Rp14.000 / bungkus (Minimal 10 bungkus)",
-  tiers: [
-    { minQty: 10, price: 14000, label: "Kulakan Toko & Warung (10–49 bungkus)" },
-    { minQty: 50, price: 13000, label: "Partai Besar / Reseller (50 bungkus ke atas)" },
-  ],
-  packagingOptions: [
-    "Kemasan Siap Pajang (Label Resmi Kopi Kreweng 200g untuk Toko/Oleh-oleh)",
-    "Kemasan Curah / Pouch Polos (Cocok untuk Pasokan Kedai Kopi & Kafe)",
-  ],
-  notes: "Melayani pasokan rutin untuk toko oleh-oleh, warung kopi, dan pesanan oleh-oleh hajatan.",
-};
-
-export function enhanceUmkmData(item: Umkm): Umkm {
-  if (item.slug === "kopi-kreweng" || item.id === "UMKM-002") {
-    return {
-      ...item,
-      stockInfo: item.stockInfo || DEFAULT_KOPI_KREWENG_STOCK,
-      wholesaleInfo: item.wholesaleInfo || DEFAULT_KOPI_KREWENG_WHOLESALE,
-    };
-  }
-  return item;
+  extraProducts?: UmkmExtraProduct[];
+  socialLinks?: UmkmSocialLink[];
 }
 
 export function scoreTotal(score: InvestmentScore) {

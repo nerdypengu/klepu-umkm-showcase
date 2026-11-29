@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import type { Umkm } from "@/lib/umkm-data";
 import type { ContactMethod } from "@/lib/contact-utils";
+import type { SiteSettings } from "@/lib/site-settings.functions";
 
 export interface AdminDashboardStats {
   totalUmkm: number;
@@ -68,6 +69,52 @@ export interface AdminPotentialInterestItem {
   notes: string | null;
   status: "baru" | "dihubungi" | "selesai" | "dibatalkan";
   createdAt: string;
+}
+
+export interface AdminPotentialItem {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  imageUrl: string | null;
+  ideas: string[];
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface AdminPotentialMutationInput {
+  id?: string | null;
+  slug?: string | null;
+  title: string;
+  description: string;
+  imageUrl?: string | null;
+  ideas: string[];
+  sortOrder?: number;
+  isActive: boolean;
+}
+
+export interface AdminPotentialInterestMutationInput {
+  potentialId?: string | null;
+  potentialTitle: string;
+  fullName: string;
+  phone: string;
+  email?: string | null;
+  preferredContacts: ContactMethod[];
+  notes?: string | null;
+  status: "baru" | "dihubungi" | "selesai" | "dibatalkan";
+}
+
+export interface AdminWholesaleMutationInput {
+  requesterType: "personal" | "organisasi";
+  fullName: string;
+  organizationName?: string | null;
+  phone: string;
+  email?: string | null;
+  preferredContacts: ContactMethod[];
+  notes?: string | null;
+  status: "baru" | "dihubungi" | "selesai" | "dibatalkan";
+  items: { umkmId: string; productName: string; quantity: number; unit: string }[];
 }
 
 export interface AdminMinatMutationInput {
@@ -252,6 +299,195 @@ export const adminDeletePotentialInterestServerFn = createServerFn({ method: "PO
     }
   });
 
+export const adminCreatePotentialInterestServerFn = createServerFn({ method: "POST" })
+  .validator((data: { interest: AdminPotentialInterestMutationInput }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; id?: string; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
+      const p = data.interest;
+      const { data: result, error } = await supabase.rpc("admin_create_potential_interest", {
+        p_admin_token: adminToken,
+        p_full_name: p.fullName,
+        p_phone: p.phone,
+        p_potential_id: p.potentialId ?? null,
+        p_potential_title: p.potentialTitle,
+        p_email: p.email ?? null,
+        p_notes: p.notes ?? null,
+        p_status: p.status,
+        p_preferred_contacts: p.preferredContacts,
+      });
+
+      if (error) return { success: false, error: error.message };
+      const idValue =
+        result && typeof result === "object" && !Array.isArray(result) ? result["id"] : undefined;
+      return typeof idValue === "string" ? { success: true, id: idValue } : { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal mencatat minat peluang";
+      return { success: false, error: message };
+    }
+  });
+
+export const adminUpdatePotentialInterestServerFn = createServerFn({ method: "POST" })
+  .validator((data: { interestId: string; interest: AdminPotentialInterestMutationInput }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
+      const p = data.interest;
+      const { error } = await supabase.rpc("admin_update_potential_interest", {
+        p_admin_token: adminToken,
+        p_interest_id: data.interestId,
+        p_full_name: p.fullName,
+        p_phone: p.phone,
+        p_potential_id: p.potentialId ?? null,
+        p_potential_title: p.potentialTitle,
+        p_email: p.email ?? null,
+        p_notes: p.notes ?? null,
+        p_status: p.status,
+        p_preferred_contacts: p.preferredContacts,
+      });
+
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal memperbarui data minat peluang";
+      return { success: false, error: message };
+    }
+  });
+
+export const getAdminPotentialsListServerFn = createServerFn({ method: "POST" }).handler(
+  async (): Promise<{ success: boolean; potentials: AdminPotentialItem[]; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, potentials: [], error: MISSING_SESSION_ERROR };
+
+      const { data: result, error } = await supabase.rpc("admin_get_all_potentials", {
+        p_admin_token: adminToken,
+      });
+
+      if (error) return { success: false, potentials: [], error: error.message };
+      return { success: true, potentials: (result || []) as unknown as AdminPotentialItem[] };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal memuat daftar peluang desa";
+      return { success: false, potentials: [], error: message };
+    }
+  },
+);
+
+export const adminSavePotentialServerFn = createServerFn({ method: "POST" })
+  .validator((data: { potential: AdminPotentialMutationInput }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; id?: string; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
+      const p = data.potential;
+      const { data: result, error } = await supabase.rpc("admin_save_potential", {
+        p_admin_token: adminToken,
+        p_id: p.id ?? null,
+        p_slug: p.slug ?? null,
+        p_title: p.title,
+        p_description: p.description,
+        p_image_url: p.imageUrl ?? null,
+        p_ideas: p.ideas,
+        p_sort_order: p.sortOrder ?? 0,
+        p_is_active: p.isActive,
+      });
+
+      if (error) return { success: false, error: error.message };
+      const idValue =
+        result && typeof result === "object" && !Array.isArray(result) ? result["id"] : undefined;
+      return typeof idValue === "string" ? { success: true, id: idValue } : { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal menyimpan peluang desa";
+      return { success: false, error: message };
+    }
+  });
+
+export const adminDeletePotentialServerFn = createServerFn({ method: "POST" })
+  .validator((data: { id: string }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
+      const { error } = await supabase.rpc("admin_delete_potential", {
+        p_admin_token: adminToken,
+        p_id: data.id,
+      });
+
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal menghapus peluang desa";
+      return { success: false, error: message };
+    }
+  });
+
+export const adminCreateWholesaleServerFn = createServerFn({ method: "POST" })
+  .validator((data: { request: AdminWholesaleMutationInput }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; id?: string; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
+      const w = data.request;
+      const { data: result, error } = await supabase.rpc("admin_create_wholesale_request", {
+        p_admin_token: adminToken,
+        p_requester_type: w.requesterType,
+        p_full_name: w.fullName,
+        p_phone: w.phone,
+        p_items: w.items as unknown as Json,
+        p_organization_name: w.organizationName ?? null,
+        p_email: w.email ?? null,
+        p_notes: w.notes ?? null,
+        p_status: w.status,
+        p_preferred_contacts: w.preferredContacts,
+      });
+
+      if (error) return { success: false, error: error.message };
+      const idValue =
+        result && typeof result === "object" && !Array.isArray(result) ? result["id"] : undefined;
+      return typeof idValue === "string" ? { success: true, id: idValue } : { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal mencatat pesanan grosir";
+      return { success: false, error: message };
+    }
+  });
+
+export const adminUpdateWholesaleServerFn = createServerFn({ method: "POST" })
+  .validator((data: { requestId: string; request: AdminWholesaleMutationInput }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
+      const w = data.request;
+      const { error } = await supabase.rpc("admin_update_wholesale_request", {
+        p_admin_token: adminToken,
+        p_request_id: data.requestId,
+        p_requester_type: w.requesterType,
+        p_full_name: w.fullName,
+        p_phone: w.phone,
+        p_items: w.items as unknown as Json,
+        p_organization_name: w.organizationName ?? null,
+        p_email: w.email ?? null,
+        p_notes: w.notes ?? null,
+        p_status: w.status,
+        p_preferred_contacts: w.preferredContacts,
+      });
+
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal memperbarui pesanan grosir";
+      return { success: false, error: message };
+    }
+  });
+
 export const adminCreateMinatServerFn = createServerFn({ method: "POST" })
   .validator((data: { minat: AdminMinatMutationInput }) => data)
   .handler(async ({ data }): Promise<{ success: boolean; id?: string; error?: string }> => {
@@ -420,6 +656,35 @@ export const deleteUmkmServerFn = createServerFn({ method: "POST" })
       return { success: true };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Gagal menghapus UMKM";
+      return { success: false, error: message };
+    }
+  });
+
+export const adminSaveSiteSettingsServerFn = createServerFn({ method: "POST" })
+  .validator((data: { settings: SiteSettings }) => data)
+  .handler(async ({ data }): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const adminToken = await requireAdminCookieToken();
+      if (!adminToken) return { success: false, error: MISSING_SESSION_ERROR };
+
+      const s = data.settings;
+      const { error } = await supabase.rpc("admin_save_site_settings", {
+        p_admin_token: adminToken,
+        p_site_name: s.siteName,
+        p_site_tagline: s.siteTagline,
+        p_village_website_url: s.villageWebsiteUrl,
+        p_admin_whatsapp: s.adminWhatsapp,
+        p_admin_email: s.adminEmail,
+        p_village_address: s.villageAddress,
+        p_footer_description: s.footerDescription,
+        p_favicon_url: s.faviconUrl,
+        p_social_links: s.socialLinks as unknown as Json,
+      });
+
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal menyimpan pengaturan website";
       return { success: false, error: message };
     }
   });

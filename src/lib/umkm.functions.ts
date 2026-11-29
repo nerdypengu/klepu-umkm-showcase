@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { type Umkm, enhanceUmkmData } from "@/lib/umkm-data";
+import type { Umkm } from "@/lib/umkm-data";
 
 function restBase() {
   const raw = process.env["EXT_SUPABASE_URL"];
@@ -24,5 +24,5 @@ export const fetchUmkmList = createServerFn({ method: "GET" }).handler(async ():
   }
 
   const rows = (await response.json()) as { data: Umkm }[];
-  return rows.map((row) => enhanceUmkmData(row.data));
+  return rows.map((row) => row.data);
 });
