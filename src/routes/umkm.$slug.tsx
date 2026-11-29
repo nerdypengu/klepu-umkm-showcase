@@ -942,7 +942,19 @@ function UmkmDetailPage() {
                 <div className="grid gap-6 lg:grid-cols-3">
                   <InfoList title="Tantangan Saat Ini" icon={<CircleAlert />} items={item.risks} tone="caution" />
                   <InfoList title="Solusi yang Dijalankan" icon={<Target />} items={item.mitigations} tone="green" />
-                  <InfoList title="Rencana Langkah Selanjutnya" icon={<Check />} items={item.prerequisites} tone="neutral" />
+                  <InfoList
+                    title="Rencana Langkah & Penguatan"
+                    icon={<Check />}
+                    items={Array.from(
+                      new Map(
+                        [...(item.prerequisites || []), ...(item.gaps || [])]
+                          .map((s) => s.trim())
+                          .filter(Boolean)
+                          .map((s) => [s.toLowerCase(), s]),
+                      ).values(),
+                    )}
+                    tone="neutral"
+                  />
                 </div>
               </div>
             </section>
@@ -989,8 +1001,8 @@ function UmkmDetailPage() {
               </div>
             </section>
 
-            {/* Tim Pengelola & Penguatan Desa */}
-            {(item.roles || item.gaps || typeof item.priorityRank === "number") && (
+            {/* Tim Pengelola & Prioritas Desa */}
+            {(item.roles || typeof item.priorityRank === "number") && (
               <section className="bg-secondary/30 py-14">
                 <div className="mx-auto max-w-6xl px-5 sm:px-6">
                   {typeof item.priorityRank === "number" && item.priorityTotal && (
@@ -1009,36 +1021,22 @@ function UmkmDetailPage() {
                       </div>
                     </div>
                   )}
-                  <div className="grid gap-6 lg:grid-cols-2">
-                    {item.roles && item.roles.length > 0 && (
-                      <div className="rounded-[1.75rem] border border-border bg-card p-6 shadow-clay">
+                  {item.roles && item.roles.length > 0 && (
+                    <div className="rounded-[1.75rem] border border-border bg-card p-6 shadow-clay">
+                      <div className="flex items-center gap-3">
                         <div className="grid size-10 place-items-center rounded-xl bg-secondary text-primary"><Users /></div>
-                        <h2 className="mt-4 font-display text-xl font-bold">Siapa yang Menjalankan</h2>
-                        <div className="mt-4 space-y-3">
-                          {item.roles.map((role) => (
-                            <div key={role.label} className="rounded-2xl bg-background p-4 border border-border/60">
-                              <p className="text-sm font-bold">{role.label}</p>
-                              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{role.value}</p>
-                            </div>
-                          ))}
-                        </div>
+                        <h2 className="font-display text-xl font-bold">Siapa yang Menjalankan</h2>
                       </div>
-                    )}
-                    {item.gaps && item.gaps.length > 0 && (
-                      <div className="rounded-[1.75rem] border border-border bg-card p-6 shadow-clay">
-                        <div className="grid size-10 place-items-center rounded-xl bg-muted text-foreground"><ListChecks /></div>
-                        <h2 className="mt-4 font-display text-xl font-bold">Penguatan Berikutnya</h2>
-                        <ul className="mt-4 space-y-3">
-                          {item.gaps.map((gap) => (
-                            <li key={gap} className="flex gap-2 text-sm leading-relaxed text-muted-foreground">
-                              <span className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
-                              {gap}
-                            </li>
-                          ))}
-                        </ul>
+                      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {item.roles.map((role) => (
+                          <div key={role.label} className="rounded-2xl bg-background p-4 border border-border/60">
+                            <p className="text-sm font-bold">{role.label}</p>
+                            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{role.value}</p>
+                          </div>
+                        ))}
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               </section>
             )}

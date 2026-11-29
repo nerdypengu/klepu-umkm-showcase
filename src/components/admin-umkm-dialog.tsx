@@ -219,8 +219,6 @@ export function AdminUmkmEditor({
   const [prerequisites, setPrerequisites] = React.useState<string[]>([]);
   const [newPrerequisiteInput, setNewPrerequisiteInput] = React.useState("");
   const [roles, setRoles] = React.useState<BusinessFact[]>([]);
-  const [gaps, setGaps] = React.useState<string[]>([]);
-  const [newGapInput, setNewGapInput] = React.useState("");
 
   // Tab 5: Prioritas Desa
   const [priorityRank, setPriorityRank] = React.useState("");
@@ -310,9 +308,17 @@ export function AdminUmkmEditor({
       setRoiBasis(umkm.roiSimulation?.basis || "");
       setRisks(umkm.risks && umkm.risks.length > 0 ? [...umkm.risks] : []);
       setMitigations(umkm.mitigations && umkm.mitigations.length > 0 ? [...umkm.mitigations] : []);
-      setPrerequisites(umkm.prerequisites && umkm.prerequisites.length > 0 ? [...umkm.prerequisites] : []);
+      // Merge legacy gaps into prerequisites without duplicates
+      const mergedSteps = Array.from(
+        new Map(
+          [...(umkm.prerequisites ?? []), ...(umkm.gaps ?? [])]
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .map((s) => [s.toLowerCase(), s]),
+        ).values(),
+      );
+      setPrerequisites(mergedSteps);
       setRoles(umkm.roles && umkm.roles.length > 0 ? [...umkm.roles] : []);
-      setGaps(umkm.gaps && umkm.gaps.length > 0 ? [...umkm.gaps] : []);
 
       // Criteria & Scores & Priority
       const inferred = inferCriteriaFromUmkm(umkm);
@@ -417,7 +423,6 @@ export function AdminUmkmEditor({
       setMitigations(["Kerja sama pasokan jangka panjang dengan petani", "Standar operasional produksi (SOP)"]);
       setPrerequisites([]);
       setRoles([]);
-      setGaps([]);
 
       const initialCriteria = inferCriteriaFromUmkm(null);
       setCriteria(initialCriteria);
@@ -618,16 +623,6 @@ export function AdminUmkmEditor({
     }
   };
 
-  const handleAddGap = (e: React.KeyboardEvent | React.MouseEvent) => {
-    if ("key" in e && e.key !== "Enter") return;
-    e.preventDefault();
-    const val = newGapInput.trim();
-    if (val && !gaps.includes(val)) {
-      setGaps([...gaps, val]);
-      setNewGapInput("");
-    }
-  };
-
   const handleAddExtraProduct = () => {
     setExtraProducts((prev) => [
       ...prev,
@@ -824,7 +819,6 @@ export function AdminUmkmEditor({
       mitigations: mitigations.length > 0 ? mitigations : ["Kemitraan pasokan desa"],
       prerequisites: prerequisites.length > 0 ? prerequisites : [],
       roles: cleanRoles.length > 0 ? cleanRoles : undefined,
-      gaps: gaps.length > 0 ? gaps : undefined,
       priorityRank: parsedRank !== undefined && !Number.isNaN(parsedRank) ? parsedRank : undefined,
       priorityTotal: parsedTotal !== undefined && !Number.isNaN(parsedTotal) ? parsedTotal : undefined,
       roiSimulation: {
@@ -841,6 +835,7 @@ export function AdminUmkmEditor({
       wholesaleInfo,
       // photos/videos/extraProducts are deliberately undefined when emptied, so the saved record drops them
     } as Partial<Umkm>;
+    delete payload.gaps;
 
     await onSave(payload);
   };
@@ -2837,7 +2832,7 @@ export function AdminUmkmEditor({
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-xs font-bold">Rencana Langkah Selanjutnya</Label>
+                  <Label className="text-xs font-bold">Rencana Langkah &amp; Penguatan Berikutnya</Label>
                   <ul className="space-y-1.5">
                     {prerequisites.map((pr, idx) => (
                       <li key={idx} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs">
@@ -2867,8 +2862,8 @@ export function AdminUmkmEditor({
                 </div>
               </div>
 
-              {/* Tim Pengelola & Penguatan Berikutnya */}
-              <div className="grid grid-cols-1 gap-4 border-t border-border/60 pt-4 sm:grid-cols-2">
+              {/* Tim Pengelola */}
+              <div className="border-t border-border/60 pt-4">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-bold flex items-center gap-1.5">
@@ -2913,38 +2908,6 @@ export function AdminUmkmEditor({
                       </Button>
                     </div>
                   ))}
-                </div>
-
-                <div className="space-y-2">
-                  <Label className="text-xs font-bold flex items-center gap-1.5">
-                    <ListChecks className="size-3.5 text-primary" /> Penguatan Berikutnya
-                  </Label>
-                  <ul className="space-y-1.5">
-                    {gaps.map((g, idx) => (
-                      <li key={idx} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs">
-                        <span>{g}</span>
-                        <button
-                          type="button"
-                          onClick={() => setGaps(gaps.filter((_, i) => i !== idx))}
-                          className="text-muted-foreground hover:text-destructive shrink-0"
-                        >
-                          <X className="size-3" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="flex gap-1.5">
-                    <Input
-                      value={newGapInput}
-                      onChange={(e) => setNewGapInput(e.target.value)}
-                      onKeyDown={handleAddGap}
-                      placeholder="Tambah catatan penguatan usaha..."
-                      className="h-8 text-xs"
-                    />
-                    <Button type="button" size="sm" variant="outline" onClick={handleAddGap} className="h-8 px-2.5">
-                      <Plus className="size-3.5" />
-                    </Button>
-                  </div>
                 </div>
               </div>
             </TabsContent>
