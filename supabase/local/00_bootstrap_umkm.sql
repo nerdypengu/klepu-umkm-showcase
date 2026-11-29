@@ -40,6 +40,12 @@ VALUES
       "activeStatus": "Aktif",
       "readiness": "Siap berkembang",
       "market": "Ponorogo, Madiun, dan kafe lokal",
+      "marketTargets": [
+        "Wisatawan Goa Maria dan rombongan ziarah",
+        "Toko dan pusat oleh-oleh Ponorogo",
+        "Reseller kopi antarkota",
+        "Kafe dan kedai kopi lokal"
+      ],
       "marketNote": "Permintaan rutin dari warung kopi dan toko oleh-oleh.",
       "opportunityContext": "Kapasitas sangrai manual masih terbatas; mesin sangrai kecil dapat menggandakan produksi.",
       "whatsapp": "https://wa.me/6281234567890",
@@ -77,11 +83,27 @@ VALUES
       "investmentUse": ["Mesin sangrai kapasitas 5kg", "Kemasan standing pouch valve", "Stok green bean musiman"],
       "facts": [
         { "label": "Berdiri sejak", "value": "2019" },
-        { "label": "Kapasitas produksi", "value": "600 pack / bulan" }
+        { "label": "Kapasitas produksi", "value": "600 pack / bulan" },
+        { "label": "Keunggulan proses", "value": "Disangrai pakai wajan tanah liat (kreweng) agar aroma nangka lebih keluar dan tidak pahit gosong" },
+        { "label": "Keunggulan bahan baku", "value": "100% biji kopi liberika petik merah dari kebun warga lereng Wilis Desa Klepu" }
       ],
       "operations": [
         { "label": "Bahan baku utama", "value": "Biji kopi liberika kebun warga Klepu" },
         { "label": "Alat sudah dimiliki", "value": "Wajan tanah liat, grinder kecil, sealer manual" }
+      ],
+      "roles": [
+        { "label": "Pelaksana utama", "value": "UMKM kopi bersama petani kopi Klepu" },
+        { "label": "Pokdarwis Jayandaru", "value": "Promosi lewat jalur wisata desa" },
+        { "label": "BUMDes / Pemerintah Desa", "value": "Pengadaan mesin bersama dan fasilitasi" }
+      ],
+      "gaps": [
+        "Perhitungan HPP per kemasan",
+        "Target penjualan historis",
+        "Finalisasi dokumen izin P-IRT"
+      ],
+      "potentials": [
+        "Suplai kopi bubuk dan roasted bean untuk kedai kopi Ponorogo",
+        "Paket oleh-oleh kopi kreweng untuk tamu wisata desa"
       ],
       "risks": ["Ketergantungan cuaca saat penjemuran biji kopi"],
       "mitigations": ["Penggunaan rumah jemur plastik UV sederhana"],
@@ -122,6 +144,11 @@ VALUES
       "activeStatus": "Aktif",
       "readiness": "Prospektif",
       "market": "Ponorogo dan komunitas hidup sehat",
+      "marketTargets": [
+        "Keluarga dan komunitas gaya hidup sehat",
+        "Toko oleh-oleh dan apotek herbal Ponorogo",
+        "Pemesan bingkisan dan acara instansi"
+      ],
       "marketNote": "Banyak dibeli untuk oleh-oleh dan bingkisan acara.",
       "opportunityContext": "Perlu pengering bahan higienis (dehydrator) agar warna dan aroma stabil sepanjang musim hujan.",
       "whatsapp": "https://wa.me/6281234567891",
@@ -159,11 +186,25 @@ VALUES
       "investmentUse": ["Mesin pengering dehydrator", "Cetak kemasan box food-grade"],
       "facts": [
         { "label": "Berdiri sejak", "value": "2021" },
-        { "label": "Kapasitas produksi", "value": "400 box / bulan" }
+        { "label": "Kapasitas produksi", "value": "400 box / bulan" },
+        { "label": "Keunggulan bahan baku", "value": "Daun kelor organik & serutan kayu secang segar langsung dari pekarangan warga tanpa pengawet" },
+        { "label": "Keunggulan penyajian", "value": "Dikemas dalam kantong celup higienis, praktis diseduh hangat untuk keluarga & oleh-oleh" }
       ],
       "operations": [
         { "label": "Bahan baku utama", "value": "Daun kelor dan kayu secang lokal" },
         { "label": "Alat sudah dimiliki", "value": "Perajang manual, oven rumahan" }
+      ],
+      "roles": [
+        { "label": "Pelaksana utama", "value": "Kelompok pengrajin herbal ibu-ibu Desa Klepu" },
+        { "label": "Mitra pemasaran", "value": "Distribusi ke toko oleh-oleh & reseller kota" }
+      ],
+      "gaps": [
+        "Pengering bahan higienis saat musim hujan",
+        "Standar desain kemasan box cetak"
+      ],
+      "potentials": [
+        "Pengembangan varian jahe merah & serai celup",
+        "Paket hampers kesehatan untuk instansi & hari raya"
       ],
       "risks": ["Pengeringan lambat saat musim penghujan"],
       "mitigations": ["Pengadaan lemari pengering listrik rendah daya"],

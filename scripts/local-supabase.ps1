@@ -7,6 +7,10 @@ param(
 # Use Continue so native commands (docker/npx/psql) writing info/warnings to stderr
 # don't abort PowerShell 5.1; we explicitly check $LASTEXITCODE after every command.
 $ErrorActionPreference = "Continue"
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = $utf8NoBom
+[Console]::InputEncoding = $utf8NoBom
+[Console]::OutputEncoding = $utf8NoBom
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $RepoRoot
@@ -19,6 +23,8 @@ $SqlFiles = @(
     "supabase/migration/20261128_admin_minat_crud.sql",
     "supabase/migration/20261128_admin_security_hardening.sql",
     "supabase/migration/20261128_potentials_admin_and_upload_limits.sql",
+    "supabase/migration/20261129_full_admin_crud.sql",
+    "supabase/migration/20261129_site_settings.sql",
     "supabase/local/99_seed_local_admin.sql"
 )
 
@@ -99,6 +105,8 @@ VITE_SUPABASE_PUBLISHABLE_KEY=$anonKey
 SUPABASE_URL=$apiUrl
 SUPABASE_PUBLISHABLE_KEY=$anonKey
 SUPABASE_SERVICE_ROLE_KEY=$serviceRoleKey
+EXT_SUPABASE_URL=$apiUrl
+EXT_SUPABASE_ANON_KEY=$anonKey
 "@
 
     $envLocalPath = Join-Path $RepoRoot ".env.local"
@@ -137,7 +145,7 @@ try {
             Assert-DockerRunning
             Write-Host "==> Resetting throwaway local database..." -ForegroundColor Cyan
             $pgContainer = Get-LocalPgContainer
-            $resetSql = "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO postgres, anon, authenticated, service_role; DELETE FROM storage.objects WHERE bucket_id IN ('umkm-media', 'investment-proposals');"
+            $resetSql = "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO postgres, anon, authenticated, service_role; ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO postgres, anon, authenticated, service_role; ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO postgres, anon, authenticated, service_role; ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres, anon, authenticated, service_role;"
             $resetSql | docker exec -i $pgContainer psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q
             if ($LASTEXITCODE -ne 0) { throw "Schema reset failed" }
             Apply-LocalMigrations
